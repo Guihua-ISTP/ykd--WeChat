@@ -1,6 +1,7 @@
 package com.github.wechat.ilink.bot;
 
 import com.github.wechat.ilink.bot.config.AppConfig;
+import com.github.wechat.ilink.bot.llm.QwenClient;
 import com.github.wechat.ilink.sdk.ILinkClient;
 import com.github.wechat.ilink.sdk.core.config.ILinkConfig;
 import com.github.wechat.ilink.sdk.core.listener.OnLoginListener;
@@ -77,10 +78,12 @@ public final class WeChatBotApplication {
   private static final class MessageLogger implements OnMessageListener {
     private final AtomicReference<ILinkClient> clientRef;
     private final AppConfig appConfig;
+    private final QwenClient qwenClient;
 
     private MessageLogger(AtomicReference<ILinkClient> clientRef, AppConfig appConfig) {
       this.clientRef = clientRef;
       this.appConfig = appConfig;
+      this.qwenClient = new QwenClient(appConfig);
     }
 
     @Override
@@ -95,8 +98,15 @@ public final class WeChatBotApplication {
         try {
           ILinkClient client = clientRef.get();
           if (client != null) {
-            client.sendText(sender, appConfig.getWeChatAutoReplyText());
-            log.info("Sent fixed verification reply to userId={}", sender);
+            String reply =
+                appConfig.isWeChatLlmReplyEnabled()
+                    ? qwenClient.chat(text)
+                    : appConfig.getWeChatAutoReplyText();
+            client.sendText(sender, reply);
+            log.info(
+                "Sent {} reply to userId={}",
+                appConfig.isWeChatLlmReplyEnabled() ? "LLM" : "fixed verification",
+                sender);
           }
         } catch (Exception e) {
           log.error("Failed to send verification reply to userId={}: {}", sender, e.getMessage());

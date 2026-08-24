@@ -2,6 +2,8 @@ package com.github.wechat.ilink.bot.llm;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.wechat.ilink.bot.config.AppConfig;
 import java.io.IOException;
 import okhttp3.MediaType;
@@ -28,10 +30,20 @@ public final class QwenClient {
   }
 
   public String smokeTest() throws IOException {
-    String requestJson =
-        "{\"model\":"
-            + objectMapper.writeValueAsString(config.getQwenModel())
-            + ",\"messages\":[{\"role\":\"user\",\"content\":\"Reply with exactly: OK\"}],\"stream\":false}";
+    return chat("Reply with exactly: OK");
+  }
+
+  public String chat(String userMessage) throws IOException {
+    if (userMessage == null || userMessage.isBlank()) {
+      throw new IllegalArgumentException("user message must not be blank");
+    }
+    ObjectNode requestBody = objectMapper.createObjectNode();
+    requestBody.put("model", config.getQwenModel());
+    requestBody.put("stream", false);
+    ArrayNode messages = requestBody.putArray("messages");
+    messages.addObject().put("role", "system").put("content", config.getWeChatSystemPrompt());
+    messages.addObject().put("role", "user").put("content", userMessage);
+    String requestJson = objectMapper.writeValueAsString(requestBody);
     Request request =
         new Request.Builder()
             .url(config.getDashscopeBaseUrl() + "/chat/completions")

@@ -57,6 +57,17 @@ public final class AppConfig {
     return value("WECHAT_AUTO_REPLY_TEXT", "已收到你的消息，微信收发链路正常。", loadLocalProperties());
   }
 
+  public boolean isWeChatLlmReplyEnabled() {
+    return Boolean.parseBoolean(value("WECHAT_LLM_REPLY_ENABLED", "false", loadLocalProperties()));
+  }
+
+  public String getWeChatSystemPrompt() {
+    return value(
+        "WECHAT_SYSTEM_PROMPT",
+        "你是一个微信助手。请使用简洁、自然的中文回答用户；若信息不足，请明确说明。",
+        loadLocalProperties());
+  }
+
   private static String value(String name, String defaultValue, Properties localProperties) {
     String value = System.getenv(name);
     if (value != null && !value.trim().isEmpty()) {
