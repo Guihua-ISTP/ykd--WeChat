@@ -48,6 +48,14 @@ public final class AppConfig {
     return dashscopeBaseUrl;
   }
 
+  public boolean isWeChatAutoReplyEnabled() {
+    return Boolean.parseBoolean(value("WECHAT_AUTO_REPLY_ENABLED", "false", loadLocalProperties()));
+  }
+
+  public String getWeChatAutoReplyText() {
+    return value("WECHAT_AUTO_REPLY_TEXT", "已收到你的消息，微信收发链路正常。", loadLocalProperties());
+  }
+
   private static String value(String name, String defaultValue, Properties localProperties) {
     String value = System.getenv(name);
     if (value != null && !value.trim().isEmpty()) {
