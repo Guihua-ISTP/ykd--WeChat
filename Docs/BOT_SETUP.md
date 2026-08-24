@@ -22,4 +22,24 @@ Run `mvn exec:java -Dexec.mainClass=com.github.wechat.ilink.bot.QwenSmokeTest`. 
 
 ## Current scope
 
-`BotApplication` verifies startup configuration. It deliberately does not start a WeChat login or long poll yet; those changes belong to the 8.17 integration task.
+`BotApplication` performs a minimal configuration check. The complete WeChat entry point is
+`WeChatBotApplication`, which restores the local session or presents a login QR code and then starts
+the long-poll message loop.
+
+## Package and run the WeChat Bot
+
+Build both the normal SDK JAR and the executable Bot JAR:
+
+```bash
+mvn package
+```
+
+The executable artifact is `target/wechat-ilink-sdk-2.3.3-bot.jar`. Its manifest points to
+`WeChatBotApplication` and contains runtime dependencies. Keep the local `.env` in the project
+working directory, then start it with:
+
+```bash
+java -jar target/wechat-ilink-sdk-2.3.3-bot.jar
+```
+
+Stop the Bot with `Ctrl+C` or the IDEA stop button.

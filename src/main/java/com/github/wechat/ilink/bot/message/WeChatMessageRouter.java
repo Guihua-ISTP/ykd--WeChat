@@ -10,6 +10,7 @@ import com.github.wechat.ilink.bot.speech.AudioConverter;
 import com.github.wechat.ilink.bot.speech.QwenAsrClient;
 import com.github.wechat.ilink.bot.speech.QwenTtsClient;
 import com.github.wechat.ilink.bot.tool.CalculatorTool;
+import com.github.wechat.ilink.bot.tool.DateTimeTool;
 import com.github.wechat.ilink.bot.tool.ToolRegistry;
 import com.github.wechat.ilink.bot.tool.WeatherTool;
 import com.github.wechat.ilink.bot.weather.Weather;
@@ -68,7 +69,8 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
             objectMapper,
             List.of(
                 new WeatherTool(new Weather(config), objectMapper),
-                new CalculatorTool(objectMapper)));
+                new CalculatorTool(objectMapper),
+                new DateTimeTool(objectMapper)));
   }
 
   @Override

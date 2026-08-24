@@ -3,14 +3,13 @@ package com.github.wechat.ilink.bot;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.wechat.ilink.bot.config.AppConfig;
 import com.github.wechat.ilink.bot.llm.QwenClient;
-import com.github.wechat.ilink.bot.memory.ConversationMemoryStore.Turn;
 import com.github.wechat.ilink.bot.tool.CalculatorTool;
+import com.github.wechat.ilink.bot.tool.DateTimeTool;
 import com.github.wechat.ilink.bot.tool.ToolRegistry;
 import com.github.wechat.ilink.bot.tool.WeatherTool;
 import com.github.wechat.ilink.bot.weather.Weather;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.math.BigDecimal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,32 +27,65 @@ public final class ToolCallingSmokeTest {
             objectMapper,
             List.of(
                 new WeatherTool(new Weather(config), objectMapper),
-                new CalculatorTool(objectMapper)));
+                new CalculatorTool(objectMapper),
+                new DateTimeTool(objectMapper)));
     String prompt =
         args.length == 0
-            ? "请查询宣城市当前天气，并使用计算器计算 (12+8)*3；最后简洁汇总两个结果。"
+            ? "请先查询苏州市当前温度，拿到真实摄氏温度后，再调用计算器按 C*9/5+32 换算为华氏温度，最后汇总。必须按顺序调用两个工具。"
             : String.join(" ", args);
     QwenClient.ToolChatResult result =
         new QwenClient(config).chatWithTools(List.of(), prompt, registry);
-    Set<String> called =
-        result.executions().stream().map(QwenClient.ToolExecution::name).collect(Collectors.toSet());
-    if (args.length == 0 && !called.containsAll(Set.of("weather_query", "calculator"))) {
-      throw new IllegalStateException("Expected both tools, but model called: " + called);
-    }
-    log.info("Tool smoke test succeeded; calledTools={}; answer={}", called, result.answer());
+    List<String> called = result.executions().stream().map(QwenClient.ToolExecution::name).toList();
+    if (args.length == 0) verifyDependentTemperatureChain(result, objectMapper);
+    log.info("Tool smoke test succeeded; calledTools={}; executions={}; answer={}",
+        called, result.executions(), result.answer());
 
-    if (args.length == 0) {
-      QwenClient.ToolChatResult followUp =
-          new QwenClient(config)
-              .chatWithTools(List.of(new Turn(prompt, result.answer())), "那苏州市呢？", registry);
-      boolean weatherCalled =
-          followUp.executions().stream()
-              .map(QwenClient.ToolExecution::name)
-              .anyMatch("weather_query"::equals);
-      if (!weatherCalled) {
-        throw new IllegalStateException("Weather follow-up did not call weather_query");
-      }
-      log.info("Tool follow-up succeeded; answer={}", followUp.answer());
+  }
+
+  private static void verifyDependentTemperatureChain(
+      QwenClient.ToolChatResult result, ObjectMapper objectMapper) throws Exception {
+    int weatherIndex = indexOf(result, "weather_query");
+    int calculatorIndex = indexOf(result, "calculator");
+    if (weatherIndex < 0 || calculatorIndex <= weatherIndex) {
+      throw new IllegalStateException(
+          "Expected weather_query before calculator, but model called: "
+              + result.executions().stream().map(QwenClient.ToolExecution::name).toList());
     }
+    QwenClient.ToolExecution weather = result.executions().get(weatherIndex);
+    QwenClient.ToolExecution calculator = result.executions().get(calculatorIndex);
+    if (!weather.success() || !calculator.success()) {
+      throw new IllegalStateException("One or more tools failed: " + result.executions());
+    }
+    if (calculator.round() <= weather.round()) {
+      throw new IllegalStateException(
+          "Calculator must run in a later model round after receiving the weather result");
+    }
+    BigDecimal celsius =
+        objectMapper.readTree(weather.result()).path("temperature_c").decimalValue();
+    BigDecimal actualFahrenheit =
+        new BigDecimal(objectMapper.readTree(calculator.result()).path("result").asText());
+    BigDecimal expectedFahrenheit =
+        celsius.multiply(BigDecimal.valueOf(9))
+            .divide(BigDecimal.valueOf(5))
+            .add(BigDecimal.valueOf(32));
+    if (actualFahrenheit.compareTo(expectedFahrenheit) != 0) {
+      throw new IllegalStateException(
+          "Calculator did not use weather temperature: celsius="
+              + celsius
+              + ", expectedFahrenheit="
+              + expectedFahrenheit
+              + ", actualFahrenheit="
+              + actualFahrenheit);
+    }
+    if (result.answer().contains("<tool_call>")) {
+      throw new IllegalStateException("Raw tool protocol leaked into final answer");
+    }
+  }
+
+  private static int indexOf(QwenClient.ToolChatResult result, String toolName) {
+    for (int i = 0; i < result.executions().size(); i++) {
+      if (toolName.equals(result.executions().get(i).name())) return i;
+    }
+    return -1;
   }
 }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -29,5 +30,41 @@ class ToolRegistryTest {
         () -> registry.execute("calculator", "{\"expression\":\"1+1\",\"extra\":1}"));
     assertThrows(
         IllegalArgumentException.class, () -> registry.execute("missing", "{}"));
+    assertThrows(
+        IllegalArgumentException.class, () -> registry.execute("calculator", "[]"));
+  }
+
+  @Test
+  void rejectsEmptyAndOversizedToolResults() {
+    BotTool emptyTool = fixedResultTool("empty", "");
+    BotTool oversizedTool = fixedResultTool("oversized", "x".repeat(16_385));
+    ToolRegistry registry = new ToolRegistry(objectMapper, List.of(emptyTool, oversizedTool));
+
+    assertThrows(IllegalStateException.class, () -> registry.execute("empty", "{}"));
+    assertThrows(IllegalStateException.class, () -> registry.execute("oversized", "{}"));
+  }
+
+  private BotTool fixedResultTool(String name, String result) {
+    return new BotTool() {
+      @Override
+      public String name() {
+        return name;
+      }
+
+      @Override
+      public String description() {
+        return "test tool";
+      }
+
+      @Override
+      public ObjectNode parametersSchema() {
+        return objectMapper.createObjectNode().put("type", "object");
+      }
+
+      @Override
+      public String execute(com.fasterxml.jackson.databind.JsonNode arguments) {
+        return result;
+      }
+    };
   }
 }

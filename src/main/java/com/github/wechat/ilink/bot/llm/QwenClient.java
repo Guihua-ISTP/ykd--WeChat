@@ -12,6 +12,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -27,9 +30,19 @@ public final class QwenClient {
   private static final Logger log = LoggerFactory.getLogger(QwenClient.class);
   private static final int MAX_TOOL_ROUNDS = 5;
 
-  public record ToolExecution(String name, String arguments, String result) {}
+  /** Ordered audit entry for one local tool execution. Round is one-based. */
+  public record ToolExecution(
+      int round,
+      String callId,
+      String name,
+      String arguments,
+      String result,
+      boolean success,
+      long durationMillis) {}
 
   public record ToolChatResult(String answer, List<ToolExecution> executions) {}
+
+  private record ToolRequest(String callId, String name, String arguments) {}
 
   private final AppConfig config;
   private final OkHttpClient httpClient;
@@ -99,7 +112,7 @@ public final class QwenClient {
     messages.addObject().put("role", "user").put("content", userMessage);
     requestBody.set("tools", registry.definitions());
     requestBody.put("tool_choice", "auto");
-    requestBody.put("parallel_tool_calls", false);
+    requestBody.put("parallel_tool_calls", true);
     requestBody.put("enable_thinking", false);
 
     List<ToolExecution> executions = new ArrayList<>();
@@ -116,34 +129,87 @@ public final class QwenClient {
       }
 
       messages.add(assistant.deepCopy());
+      List<ToolRequest> toolRequests = new ArrayList<>();
       for (JsonNode toolCall : toolCalls) {
         String callId = toolCall.path("id").asText();
         String name = toolCall.path("function").path("name").asText();
+        if (callId.isBlank() || name.isBlank()) {
+          throw new IOException("DashScope returned an invalid tool call without id or function name");
+        }
         JsonNode argumentsNode = toolCall.path("function").path("arguments");
         String arguments =
             argumentsNode.isTextual()
                 ? argumentsNode.asText()
                 : objectMapper.writeValueAsString(argumentsNode);
-        String result;
-        try {
-          result = registry.execute(name, arguments);
-          log.info("Executed LLM tool: name={}, callId={}", name, callId);
-        } catch (Exception toolError) {
-          ObjectNode error = objectMapper.createObjectNode();
-          error.put("ok", false);
-          error.put("error", toolError.getMessage());
-          result = objectMapper.writeValueAsString(error);
-          log.warn("Tool execution failed: name={}, error={}", name, toolError.getMessage());
-        }
-        executions.add(new ToolExecution(name, arguments, result));
+        toolRequests.add(new ToolRequest(callId, name, arguments));
+      }
+
+      List<ToolExecution> roundExecutions = executeToolRound(round + 1, toolRequests, registry);
+      executions.addAll(roundExecutions);
+      for (ToolExecution execution : roundExecutions) {
         messages
             .addObject()
             .put("role", "tool")
-            .put("tool_call_id", callId)
-            .put("content", result);
+            .put("tool_call_id", execution.callId())
+            .put("content", execution.result());
       }
     }
     throw new IOException("Tool calling exceeded " + MAX_TOOL_ROUNDS + " rounds");
+  }
+
+  private List<ToolExecution> executeToolRound(
+      int round, List<ToolRequest> requests, ToolRegistry registry) throws IOException {
+    if (requests.size() == 1) {
+      return List.of(executeTool(round, requests.get(0), registry));
+    }
+    log.info("Executing {} independent LLM tools in parallel for round {}", requests.size(), round);
+    try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+      List<Future<ToolExecution>> futures = new ArrayList<>();
+      for (ToolRequest request : requests) {
+        futures.add(executor.submit(() -> executeTool(round, request, registry)));
+      }
+      List<ToolExecution> results = new ArrayList<>();
+      for (Future<ToolExecution> future : futures) {
+        try {
+          results.add(future.get());
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IOException("Parallel tool execution was interrupted", e);
+        } catch (ExecutionException e) {
+          throw new IOException("Parallel tool execution failed unexpectedly", e.getCause());
+        }
+      }
+      return List.copyOf(results);
+    }
+  }
+
+  private ToolExecution executeTool(int round, ToolRequest request, ToolRegistry registry) {
+    String result;
+    boolean success = false;
+    long startedAt = System.nanoTime();
+    try {
+      result = registry.execute(request.name(), request.arguments());
+      success = true;
+      log.info("Executed LLM tool: name={}, callId={}", request.name(), request.callId());
+    } catch (Exception toolError) {
+      ObjectNode error = objectMapper.createObjectNode();
+      error.put("ok", false);
+      error.put("error_type", toolError.getClass().getSimpleName());
+      error.put(
+          "error",
+          toolError.getMessage() == null ? "tool execution failed" : toolError.getMessage());
+      result = error.toString();
+      log.warn("Tool execution failed: name={}, error={}", request.name(), toolError.getMessage());
+    }
+    long durationMillis = (System.nanoTime() - startedAt) / 1_000_000L;
+    return new ToolExecution(
+        round,
+        request.callId(),
+        request.name(),
+        request.arguments(),
+        result,
+        success,
+        durationMillis);
   }
 
   /** Uses the configured vision-capable Qwen model to describe an image and extract visible text. */

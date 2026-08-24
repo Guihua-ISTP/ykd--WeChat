@@ -10,6 +10,9 @@ import java.util.Map;
 
 /** Registers tools, exports OpenAI-compatible definitions, validates arguments, and executes calls. */
 public final class ToolRegistry {
+  static final int MAX_ARGUMENT_LENGTH = 8_192;
+  static final int MAX_RESULT_LENGTH = 16_384;
+
   private final ObjectMapper objectMapper;
   private final Map<String, BotTool> tools = new LinkedHashMap<>();
 
@@ -37,11 +40,28 @@ public final class ToolRegistry {
   }
 
   public String execute(String name, String argumentsJson) throws Exception {
+    if (name == null || name.isBlank()) {
+      throw new IllegalArgumentException("tool name must not be blank");
+    }
     BotTool tool = tools.get(name);
     if (tool == null) throw new IllegalArgumentException("unknown tool: " + name);
-    JsonNode arguments = objectMapper.readTree(argumentsJson == null ? "{}" : argumentsJson);
+    String normalizedArguments = argumentsJson == null ? "{}" : argumentsJson;
+    if (normalizedArguments.length() > MAX_ARGUMENT_LENGTH) {
+      throw new IllegalArgumentException("tool arguments exceed " + MAX_ARGUMENT_LENGTH + " characters");
+    }
+    JsonNode arguments = objectMapper.readTree(normalizedArguments);
+    if (arguments == null || !arguments.isObject()) {
+      throw new IllegalArgumentException("tool arguments must be a JSON object");
+    }
     JsonSchemaValidator.validate(tool.parametersSchema(), arguments);
-    return tool.execute(arguments);
+    String result = tool.execute(arguments);
+    if (result == null || result.isBlank()) {
+      throw new IllegalStateException("tool returned an empty result: " + name);
+    }
+    if (result.length() > MAX_RESULT_LENGTH) {
+      throw new IllegalStateException("tool result exceeds " + MAX_RESULT_LENGTH + " characters: " + name);
+    }
+    return result;
   }
 
   public int size() {
