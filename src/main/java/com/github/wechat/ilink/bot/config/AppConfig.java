@@ -1,7 +1,8 @@
 package com.github.wechat.ilink.bot.config;
 
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
@@ -69,15 +70,21 @@ public final class AppConfig {
   }
 
   private static Properties loadLocalProperties() {
-    Properties properties = new Properties();
     Path envFile = Path.of(".env");
     if (!Files.isRegularFile(envFile)) {
-      return properties;
+      return new Properties();
     }
-    try (InputStream input = Files.newInputStream(envFile)) {
-      properties.load(input);
+    try {
+      return loadProperties(envFile);
     } catch (IOException e) {
       throw new IllegalStateException("Unable to read local .env file", e);
+    }
+  }
+
+  static Properties loadProperties(Path propertiesFile) throws IOException {
+    Properties properties = new Properties();
+    try (Reader reader = Files.newBufferedReader(propertiesFile, StandardCharsets.UTF_8)) {
+      properties.load(reader);
     }
     return properties;
   }
