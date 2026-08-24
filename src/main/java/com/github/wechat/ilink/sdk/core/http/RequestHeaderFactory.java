@@ -12,7 +12,7 @@ public final class RequestHeaderFactory {
   public static Map<String, String> businessHeaders(
       ILinkConfig config, LoginContext loginContext, byte[] utf8Body) {
     Map<String, String> headers = new HashMap<String, String>();
-    headers.put("Content-Type", "application/json");
+    headers.put("Content-Type", "application/json; charset=utf-8");
     headers.put("AuthorizationType", "ilink_bot_token");
     headers.put("Authorization", "Bearer " + loginContext.getBotToken());
     headers.put("X-WECHAT-UIN", RandomUtils.randomWechatUin());
