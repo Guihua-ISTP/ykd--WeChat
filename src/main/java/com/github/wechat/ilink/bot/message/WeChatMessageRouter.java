@@ -1,5 +1,6 @@
 package com.github.wechat.ilink.bot.message;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.wechat.ilink.bot.config.AppConfig;
 import com.github.wechat.ilink.bot.intent.IntentRecognizer;
 import com.github.wechat.ilink.bot.intent.IntentRecognizer.Intent;
@@ -8,13 +9,15 @@ import com.github.wechat.ilink.bot.memory.ConversationMemoryStore;
 import com.github.wechat.ilink.bot.speech.AudioConverter;
 import com.github.wechat.ilink.bot.speech.QwenAsrClient;
 import com.github.wechat.ilink.bot.speech.QwenTtsClient;
+import com.github.wechat.ilink.bot.tool.CalculatorTool;
+import com.github.wechat.ilink.bot.tool.ToolRegistry;
+import com.github.wechat.ilink.bot.tool.WeatherTool;
 import com.github.wechat.ilink.bot.weather.Weather;
 import com.github.wechat.ilink.sdk.ILinkClient;
 import com.github.wechat.ilink.sdk.core.listener.OnMessageListener;
 import com.github.wechat.ilink.sdk.core.model.MessageItem;
 import com.github.wechat.ilink.sdk.core.model.WeixinMessage;
 import com.github.wechat.ilink.sdk.core.model.VoiceItem;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -31,7 +34,6 @@ import org.slf4j.LoggerFactory;
 public final class WeChatMessageRouter implements OnMessageListener, AutoCloseable {
   private static final Logger log = LoggerFactory.getLogger(WeChatMessageRouter.class);
   private static final long ATTACHMENT_WAIT_SECONDS = 3L;
-  private static final long WEATHER_LOCATION_WAIT_MILLIS = Duration.ofMinutes(2).toMillis();
 
   private final AtomicReference<ILinkClient> clientRef;
   private final AppConfig config;
@@ -40,7 +42,7 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
   private final QwenTtsClient ttsClient;
   private final AudioConverter audioConverter = new AudioConverter(Path.of("runtime", "audio"));
   private final IntentRecognizer intentRecognizer = new IntentRecognizer();
-  private final Weather weather;
+  private final ToolRegistry toolRegistry;
   private final ConversationMemoryStore memory;
   private final MessageDeduplicator deduplicator =
       new MessageDeduplicator(Duration.ofMinutes(5), 2_000);
@@ -49,7 +51,6 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
       Executors.newSingleThreadScheduledExecutor(
           runnable -> Thread.ofPlatform().name("wechat-attachment-buffer").daemon(true).unstarted(runnable));
   private final ConcurrentHashMap<String, PendingImage> pendingImages = new ConcurrentHashMap<>();
-  private final ConcurrentHashMap<String, Long> awaitingWeatherLocation = new ConcurrentHashMap<>();
 
   public WeChatMessageRouter(
       AtomicReference<ILinkClient> clientRef,
@@ -61,7 +62,13 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
     this.qwenClient = new QwenClient(config);
     this.asrClient = new QwenAsrClient(config);
     this.ttsClient = new QwenTtsClient(config);
-    this.weather = new Weather(config);
+    ObjectMapper objectMapper = new ObjectMapper();
+    this.toolRegistry =
+        new ToolRegistry(
+            objectMapper,
+            List.of(
+                new WeatherTool(new Weather(config), objectMapper),
+                new CalculatorTool(objectMapper)));
   }
 
   @Override
@@ -132,27 +139,9 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
         client.sendText(sender, "已清除当前会话的短期记忆。");
         return;
       }
-      if (recognized.intent() == Intent.WEATHER) {
-        if (recognized.location() == null) {
-          awaitingWeatherLocation.put(
-              sender, System.currentTimeMillis() + WEATHER_LOCATION_WAIT_MILLIS);
-        } else {
-          awaitingWeatherLocation.remove(sender);
-        }
-        replyToWeather(client, sender, text, recognized.location());
-        return;
-      }
-      if (isAwaitingWeatherLocation(sender)) {
-        String location = intentRecognizer.extractLocationReply(text);
-        if (location != null) {
-          awaitingWeatherLocation.remove(sender);
-          replyToWeather(client, sender, text, location);
-          return;
-        }
-      }
       String reply =
           config.isWeChatLlmReplyEnabled()
-              ? qwenClient.chat(memory.getRecentTurns(sender), text)
+              ? qwenClient.chatWithTools(memory.getRecentTurns(sender), text, toolRegistry).answer()
               : config.getWeChatAutoReplyText();
       client.sendText(sender, reply);
       memory.addTurn(sender, text, reply);
@@ -161,43 +150,6 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
       log.error("Failed to process text message for userId={}: {}", sender, e.getMessage(), e);
       sendFailure(sender, "消息处理失败，请稍后重试。");
     }
-  }
-
-  private void replyToWeather(ILinkClient client, String sender, String userText, String location)
-      throws Exception {
-    if (location == null || location.isBlank()) {
-      client.sendText(sender, "请告诉我城市，例如：北京今天天气怎么样？");
-      return;
-    }
-    if (!config.hasWeatherProvider()) {
-      client.sendText(sender, "天气功能代码已就绪，但尚未配置天气服务密钥。");
-      return;
-    }
-    try {
-      String reply = weather.current(location).toChineseText();
-      client.sendText(sender, reply);
-      memory.addTurn(sender, userText, reply);
-      awaitingWeatherLocation.put(
-          sender, System.currentTimeMillis() + WEATHER_LOCATION_WAIT_MILLIS);
-      log.info("Sent current weather reply to userId={} for location={}", sender, location);
-    } catch (IOException weatherError) {
-      log.warn(
-          "Weather lookup failed for userId={} location={}: {}",
-          sender,
-          location,
-          weatherError.getMessage());
-      client.sendText(sender, "天气查询失败：" + weatherError.getMessage());
-    }
-  }
-
-  private boolean isAwaitingWeatherLocation(String sender) {
-    Long expiresAt = awaitingWeatherLocation.get(sender);
-    if (expiresAt == null) return false;
-    if (expiresAt < System.currentTimeMillis()) {
-      awaitingWeatherLocation.remove(sender, expiresAt);
-      return false;
-    }
-    return true;
   }
 
   private void replyToImage(String sender, MessageItem image, String textPrompt) {
@@ -256,7 +208,7 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
 
       String reply =
           config.isWeChatLlmReplyEnabled()
-              ? qwenClient.chat(memory.getRecentTurns(sender), transcript)
+              ? qwenClient.chatWithTools(memory.getRecentTurns(sender), transcript, toolRegistry).answer()
               : config.getWeChatAutoReplyText();
       client.sendText(sender, "语音识别：" + transcript + "\n\n" + reply);
       memory.addTurn(sender, "[语音] " + transcript, reply);
@@ -382,7 +334,6 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
     for (PendingImage pending : pendingImages.values()) {
       pending.flushTask().cancel(false);
     }
-    awaitingWeatherLocation.clear();
     scheduler.close();
     tasks.close();
   }
