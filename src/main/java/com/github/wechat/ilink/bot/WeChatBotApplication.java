@@ -122,12 +122,23 @@ public final class WeChatBotApplication {
       if (image == null) {
         return qwenClient.chat(text);
       }
+      long downloadStartedAt = System.nanoTime();
       byte[] imageBytes = client.downloadImageFromMessageItem(image);
+      long downloadMillis = (System.nanoTime() - downloadStartedAt) / 1_000_000L;
       String mimeType = detectImageMimeType(imageBytes);
-      return qwenClient.chatWithImage(
-          imageBytes,
+      log.info(
+          "Downloaded WeChat image: bytes={}, mimeType={}, elapsedMs={}",
+          imageBytes.length,
           mimeType,
-          "请简洁描述图片内容。若图片包含清晰可辨的文字，请准确提取文字；若文字模糊或无法识别，请明确说明。");
+          downloadMillis);
+      long visionStartedAt = System.nanoTime();
+      String reply =
+          qwenClient.chatWithImage(
+              imageBytes,
+              mimeType,
+              "请简洁描述图片内容。若图片包含清晰可辨的文字，请准确提取文字；若文字模糊或无法识别，请明确说明。");
+      log.info("Vision model completed: elapsedMs={}", (System.nanoTime() - visionStartedAt) / 1_000_000L);
+      return reply;
     }
 
     private static String readText(WeixinMessage message) {

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.wechat.ilink.bot.config.AppConfig;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Base64;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -22,7 +23,14 @@ public final class QwenClient {
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   public QwenClient(AppConfig config) {
-    this(config, new OkHttpClient());
+    this(
+        config,
+        new OkHttpClient.Builder()
+            .connectTimeout(Duration.ofSeconds(20))
+            .readTimeout(Duration.ofSeconds(90))
+            .writeTimeout(Duration.ofSeconds(90))
+            .callTimeout(Duration.ofSeconds(90))
+            .build());
   }
 
   QwenClient(AppConfig config, OkHttpClient httpClient) {
