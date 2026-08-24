@@ -91,27 +91,43 @@ public final class WeChatBotApplication {
       for (WeixinMessage message : messages) {
         String sender = message.getFrom_user_id();
         String text = readText(message);
-        log.info("Received WeChat message: fromUserId={}, text={}", sender, text == null ? "<non-text message>" : text);
-        if (!isReplyableIncomingMessage(sender, text)) {
+        MessageItem image = findImage(message);
+        log.info(
+            "Received WeChat message: fromUserId={}, type={}",
+            sender,
+            text != null ? "text" : image != null ? "image" : "unsupported");
+        if (!isReplyableIncomingMessage(sender) || (text == null && image == null)) {
           continue;
         }
         try {
           ILinkClient client = clientRef.get();
           if (client != null) {
-            String reply =
-                appConfig.isWeChatLlmReplyEnabled()
-                    ? qwenClient.chat(text)
-                    : appConfig.getWeChatAutoReplyText();
+            String reply = replyFor(client, text, image);
             client.sendText(sender, reply);
             log.info(
                 "Sent {} reply to userId={}",
-                appConfig.isWeChatLlmReplyEnabled() ? "LLM" : "fixed verification",
+                appConfig.isWeChatLlmReplyEnabled() ? (image != null ? "vision LLM" : "LLM") : "fixed verification",
                 sender);
           }
         } catch (Exception e) {
-          log.error("Failed to send verification reply to userId={}: {}", sender, e.getMessage());
+          log.error("Failed to send WeChat reply to userId={}: {}", sender, e.getMessage());
         }
       }
+    }
+
+    private String replyFor(ILinkClient client, String text, MessageItem image) throws Exception {
+      if (!appConfig.isWeChatLlmReplyEnabled()) {
+        return appConfig.getWeChatAutoReplyText();
+      }
+      if (image == null) {
+        return qwenClient.chat(text);
+      }
+      byte[] imageBytes = client.downloadImageFromMessageItem(image);
+      String mimeType = detectImageMimeType(imageBytes);
+      return qwenClient.chatWithImage(
+          imageBytes,
+          mimeType,
+          "请简洁描述图片内容。若图片包含清晰可辨的文字，请准确提取文字；若文字模糊或无法识别，请明确说明。");
     }
 
     private static String readText(WeixinMessage message) {
@@ -126,7 +142,56 @@ public final class WeChatBotApplication {
       return null;
     }
 
-    private boolean isReplyableIncomingMessage(String sender, String text) {
+    private static MessageItem findImage(WeixinMessage message) {
+      if (message.getItem_list() == null) {
+        return null;
+      }
+      for (MessageItem item : message.getItem_list()) {
+        if (item.getImage_item() != null) {
+          return item;
+        }
+      }
+      return null;
+    }
+
+    private static String detectImageMimeType(byte[] bytes) {
+      if (startsWith(bytes, 0x89, 0x50, 0x4E, 0x47)) {
+        return "image/png";
+      }
+      if (startsWith(bytes, 0xFF, 0xD8, 0xFF)) {
+        return "image/jpeg";
+      }
+      if (startsWith(bytes, 'G', 'I', 'F', '8')) {
+        return "image/gif";
+      }
+      if (bytes.length >= 12
+          && bytes[0] == 'R'
+          && bytes[1] == 'I'
+          && bytes[2] == 'F'
+          && bytes[3] == 'F'
+          && bytes[8] == 'W'
+          && bytes[9] == 'E'
+          && bytes[10] == 'B'
+          && bytes[11] == 'P') {
+        return "image/webp";
+      }
+      log.warn("Unknown image format; submitting it as JPEG to the vision model");
+      return "image/jpeg";
+    }
+
+    private static boolean startsWith(byte[] bytes, int... prefix) {
+      if (bytes.length < prefix.length) {
+        return false;
+      }
+      for (int index = 0; index < prefix.length; index++) {
+        if ((bytes[index] & 0xFF) != prefix[index]) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    private boolean isReplyableIncomingMessage(String sender) {
       if (!appConfig.isWeChatAutoReplyEnabled() || sender == null || sender.isBlank()) {
         return false;
       }
@@ -138,7 +203,7 @@ public final class WeChatBotApplication {
         log.debug("Ignored the Bot's own outbound message");
         return false;
       }
-      return text != null && !text.isBlank();
+      return true;
     }
   }
 }

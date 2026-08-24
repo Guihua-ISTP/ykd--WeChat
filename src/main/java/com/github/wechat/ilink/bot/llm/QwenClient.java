@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.wechat.ilink.bot.config.AppConfig;
 import java.io.IOException;
+import java.util.Base64;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -37,12 +38,50 @@ public final class QwenClient {
     if (userMessage == null || userMessage.isBlank()) {
       throw new IllegalArgumentException("user message must not be blank");
     }
+    ObjectNode requestBody = newRequestBody();
+    requestBody
+        .withArray("messages")
+        .addObject()
+        .put("role", "user")
+        .put("content", userMessage);
+    return execute(requestBody);
+  }
+
+  /** Uses the configured vision-capable Qwen model to describe an image and extract visible text. */
+  public String chatWithImage(byte[] imageBytes, String mimeType, String userPrompt) throws IOException {
+    if (imageBytes == null || imageBytes.length == 0) {
+      throw new IllegalArgumentException("image bytes must not be empty");
+    }
+    if (mimeType == null || !mimeType.startsWith("image/")) {
+      throw new IllegalArgumentException("an image MIME type is required");
+    }
+    if (userPrompt == null || userPrompt.isBlank()) {
+      throw new IllegalArgumentException("image prompt must not be blank");
+    }
+    ObjectNode requestBody = newRequestBody();
+    ArrayNode content =
+        requestBody.withArray("messages").addObject().put("role", "user").putArray("content");
+    content.addObject().put("type", "text").put("text", userPrompt);
+    content
+        .addObject()
+        .put("type", "image_url")
+        .putObject("image_url")
+        .put("url", "data:" + mimeType + ";base64," + Base64.getEncoder().encodeToString(imageBytes));
+    return execute(requestBody);
+  }
+
+  private ObjectNode newRequestBody() {
     ObjectNode requestBody = objectMapper.createObjectNode();
     requestBody.put("model", config.getQwenModel());
     requestBody.put("stream", false);
-    ArrayNode messages = requestBody.putArray("messages");
-    messages.addObject().put("role", "system").put("content", config.getWeChatSystemPrompt());
-    messages.addObject().put("role", "user").put("content", userMessage);
+    requestBody.putArray("messages")
+        .addObject()
+        .put("role", "system")
+        .put("content", config.getWeChatSystemPrompt());
+    return requestBody;
+  }
+
+  private String execute(ObjectNode requestBody) throws IOException {
     String requestJson = objectMapper.writeValueAsString(requestBody);
     Request request =
         new Request.Builder()
