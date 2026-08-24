@@ -89,6 +89,32 @@ public final class AppConfig {
     return value("WEATHER_API_KEY", null, loadLocalProperties());
   }
 
+  public String getSeniverseApiBaseUrl() {
+    return value(
+        "SENIVERSE_API_BASE_URL", "https://api.seniverse.com/v3", loadLocalProperties());
+  }
+
+  public boolean hasSeniverseApiKey() {
+    String key = getSeniverseApiKey();
+    return key != null && !key.isBlank();
+  }
+
+  public String requireSeniverseApiKey() {
+    String key = getSeniverseApiKey();
+    if (key == null || key.isBlank()) {
+      throw new IllegalStateException("SENIVERSE_API_KEY is required for Seniverse queries");
+    }
+    return key;
+  }
+
+  public boolean hasWeatherProvider() {
+    return hasSeniverseApiKey() || hasWeatherApiKey();
+  }
+
+  private String getSeniverseApiKey() {
+    return value("SENIVERSE_API_KEY", null, loadLocalProperties());
+  }
+
   public boolean isWeChatAutoReplyEnabled() {
     return Boolean.parseBoolean(value("WECHAT_AUTO_REPLY_ENABLED", "false", loadLocalProperties()));
   }

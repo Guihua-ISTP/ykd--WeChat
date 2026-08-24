@@ -33,14 +33,15 @@
 
 `IntentRecognizer` 当前识别三类意图：天气、清除记忆、普通聊天。天气表达支持城市天气、温度和是否下雨等常见问法；普通消息由千问兜底。
 
-`Weather` 类调用 WeatherAPI.com 的 `/current.json`，输出地点、天气、温度、体感温度、湿度、风向风速、降水、当地时间和数据更新时间。密钥仅从 `WEATHER_API_KEY` 读取。
+`Weather` 类优先调用心知天气 `/weather/now.json`，返回城市、天气现象、当前温度和更新时间；心知调用失败时再使用 WeatherAPI.com。密钥分别从 `SENIVERSE_API_KEY` 和 `WEATHER_API_KEY` 读取。
 
-中文地名不能直接依赖 WeatherAPI 的全球模糊匹配。例如，“常州市新北区”和“苏州市”曾分别被错误匹配到朝鲜新义州和韩国杨州。当前流程先通过 Open-Meteo Geocoding 查询坐标，并对中文查询强制限定 `countryCode=CN`；区县无法精确命中时逐级回退到所属城市，再用经纬度查询 WeatherAPI。机器人等待用户补充城市的状态保留 2 分钟，因此“今天天气如何 → 常州市新北区”可以连续完成。
+中文地名不能直接依赖 WeatherAPI 的全球模糊匹配。例如，“常州市新北区”和“苏州市”曾分别被错误匹配到朝鲜新义州和韩国杨州；Open-Meteo 对宣城等中文城市也存在漏查。当前流程采用心知天气作为中国城市主服务，区县查询优先回退到所属城市，WeatherAPI 仅作备用。机器人等待用户补充城市的状态保留 2 分钟，因此“今天天气如何 → 常州市新北区”可以连续完成。
 
-申请地址：[WeatherAPI.com 注册页面](https://www.weatherapi.com/signup.aspx)。获得密钥后写入本地 `.env`：
+获得服务密钥后写入本地 `.env`：
 
 ```text
-WEATHER_API_KEY=<your key>
+SENIVERSE_API_KEY=<your Seniverse key>
+WEATHER_API_KEY=<your WeatherAPI.com key>
 ```
 
 密钥未配置时，机器人会明确提示天气代码已就绪，不会把天气问题错误地交给模型编造。
@@ -49,7 +50,7 @@ WEATHER_API_KEY=<your key>
 
 - 图片：微信端已验证图片描述与文字提取。
 - 语音：微信端已验证语音转写、模型文字回答以及 MP3 语音文件回复。
-- 天气：`WeatherSmokeTest` 已通过真实接口查询，返回天气、温度、湿度、风速和更新时间。
+- 天气：`WeatherSmokeTest` 已通过心知真实接口查询宣城和常州，返回准确城市、天气现象、当前温度和更新时间。
 - 登录恢复：结束进程后重新启动，成功读取本地会话快照，无需再次扫码。
 
 首次天气测试曾遇到一次 TLS 握手中断，随后用 `curl` 和 Java 客户端分别复测成功。这属于需要保留超时、错误提示和重试空间的外部网络风险，不能因单次联调成功而忽略。

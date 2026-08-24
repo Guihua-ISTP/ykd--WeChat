@@ -4,11 +4,11 @@
 
 1. `IntentRecognizer` 识别天气、气温、温度、下雨等表达，并提取可能的地点。
 2. 用户没有提供地点时，机器人询问城市，并在 2 分钟内将下一条文字视为地点补充。
-3. Open-Meteo Geocoding 将地点转换为 WGS84 经纬度；中文地点强制限定为中国。
-4. 区县无法命中时，候选地点按“原始地址 → 所属城市 → 去掉行政后缀的城市名”回退。
-5. WeatherAPI.com 根据经纬度返回当前天气。
+3. 心知天气作为主服务，优先使用中文城市名查询实时天气。
+4. 输入包含区县时，候选地点按“所属城市 → 去掉行政后缀的城市名 → 原始地址”查询。例如“常州市新北区”会优先查询“常州市”。
+5. 心知天气调用失败时，使用 Open-Meteo Geocoding 获取经纬度，再调用 WeatherAPI.com 作为备用。
 
-这种两阶段查询避免 WeatherAPI 将相似的中文地名匹配到其他国家。
+心知天气对中国城市覆盖更完整，可以直接查询宣城、杭州等城市；备用链路避免单个服务临时故障导致整个天气模块不可用。
 
 ## 可用表达
 
@@ -25,6 +25,7 @@
 真实密钥写在 Git 忽略的 `.env` 中：
 
 ```text
+SENIVERSE_API_KEY=<your Seniverse key>
 WEATHER_API_KEY=<your WeatherAPI.com key>
 ```
 
@@ -36,8 +37,8 @@ mvn -q compile exec:java \
   -Dexec.args='常州市新北区'
 ```
 
-地点解析使用 [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api)，天气数据使用 [WeatherAPI.com](https://www.weatherapi.com/docs/)。
+主服务使用[心知天气 API](https://www.seniverse.com/docs/)，备用链路使用 [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) 和 [WeatherAPI.com](https://www.weatherapi.com/docs/)。
 
 ## 未采用的示例工程
 
-项目外的 `天气/j14-8-4-1` 仅作为学习材料保留。该工程使用 Java 8、OkHttp 4.1.0、Fastjson 1.2.62，并在源码中硬编码服务密钥；其接口直接拼接 URL，也没有中国地点校验、超时反馈或微信多轮路由，因此不合入当前主工程。
+项目外的 `天气/j14-8-4-1` 仅作为接口参考保留。当前主工程复用了它选择的心知天气服务，没有复制其 Java 8 结构、旧依赖、硬编码密钥和 URL 拼接方式。

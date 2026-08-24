@@ -169,8 +169,8 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
       client.sendText(sender, "请告诉我城市，例如：北京今天天气怎么样？");
       return;
     }
-    if (!config.hasWeatherApiKey()) {
-      client.sendText(sender, "天气功能代码已就绪，但尚未配置 WEATHER_API_KEY。");
+    if (!config.hasWeatherProvider()) {
+      client.sendText(sender, "天气功能代码已就绪，但尚未配置天气服务密钥。");
       return;
     }
     try {
