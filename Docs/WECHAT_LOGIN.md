@@ -10,7 +10,7 @@
 
 1. 保持 `.env` 中 `WECHAT_AUTO_REPLY_ENABLED=false`。
 2. 在 IDEA 运行 `com.github.wechat.ilink.bot.WeChatBotApplication`。
-3. 控制台会输出二维码 URL，或在本地生成 `runtime/ilink-login-qrcode.png`。
+3. 控制台会输出二维码 URL，或在本地生成 `runtime/ilink-login-qrcode.png`。二维码过期时，程序会自动申请下一张，无需重启程序。
 4. 用手机微信扫码并确认授权，控制台应出现 `WeChat iLink login succeeded`。
 5. 用另一微信账号给 Bot 发一条文本，控制台应出现 `Received WeChat message`。
 

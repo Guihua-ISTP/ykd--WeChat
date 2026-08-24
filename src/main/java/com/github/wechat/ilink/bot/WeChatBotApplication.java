@@ -9,6 +9,7 @@ import com.github.wechat.ilink.sdk.core.login.LoginContext;
 import com.github.wechat.ilink.sdk.core.model.MessageItem;
 import com.github.wechat.ilink.sdk.core.model.WeixinMessage;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,14 +48,28 @@ public final class WeChatBotApplication {
             .onMessage(new MessageLogger(clientRef, appConfig))
             .build()) {
       clientRef.set(client);
-      String qrCodeContent = client.executeLogin();
-      QrCodePresenter.present(qrCodeContent);
-      log.info("Use WeChat to scan and confirm the login QR code; waiting for authorization.");
-      client.getLoginFuture().get();
+      loginUntilAuthorized(client);
       log.info("Listening for WeChat messages. Stop this process with Ctrl+C when finished.");
 
       while (!Thread.currentThread().isInterrupted()) {
         client.getUpdates();
+      }
+    }
+  }
+
+  private static void loginUntilAuthorized(ILinkClient client) throws Exception {
+    while (true) {
+      String qrCodeContent = client.executeLogin();
+      QrCodePresenter.present(qrCodeContent);
+      log.info("Use WeChat to scan and confirm the login QR code; waiting for authorization.");
+      try {
+        client.getLoginFuture().get();
+        return;
+      } catch (ExecutionException e) {
+        Throwable cause = e.getCause();
+        log.warn(
+            "Login QR code was not confirmed ({}); requesting a new QR code.",
+            cause == null ? "unknown failure" : cause.getMessage());
       }
     }
   }
