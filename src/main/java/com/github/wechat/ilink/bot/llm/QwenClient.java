@@ -190,7 +190,11 @@ public final class QwenClient {
     try {
       result = registry.execute(request.name(), request.arguments());
       success = true;
-      log.info("Executed LLM tool: name={}, callId={}", request.name(), request.callId());
+      log.info(
+          "Executed LLM tool: round={}, name={}, callId={}",
+          round,
+          request.name(),
+          request.callId());
     } catch (Exception toolError) {
       ObjectNode error = objectMapper.createObjectNode();
       error.put("ok", false);
@@ -199,7 +203,11 @@ public final class QwenClient {
           "error",
           toolError.getMessage() == null ? "tool execution failed" : toolError.getMessage());
       result = error.toString();
-      log.warn("Tool execution failed: name={}, error={}", request.name(), toolError.getMessage());
+      log.warn(
+          "Tool execution failed: round={}, name={}, error={}",
+          round,
+          request.name(),
+          toolError.getMessage());
     }
     long durationMillis = (System.nanoTime() - startedAt) / 1_000_000L;
     return new ToolExecution(
