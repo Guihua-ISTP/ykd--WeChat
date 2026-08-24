@@ -1,5 +1,11 @@
 package com.github.wechat.ilink.bot.config;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
 /** Loads runtime settings from environment variables; credentials never belong in source control. */
 public final class AppConfig {
   public static final String DEFAULT_DASHSCOPE_BASE_URL =
@@ -8,18 +14,19 @@ public final class AppConfig {
   private final String dashscopeApiKey;
   private final String qwenModel;
   private final String dashscopeBaseUrl;
-
-  private AppConfig(String dashscopeApiKey, String qwenModel, String dashscopeBaseUrl) {
+  private AppConfig(
+      String dashscopeApiKey, String qwenModel, String dashscopeBaseUrl) {
     this.dashscopeApiKey = dashscopeApiKey;
     this.qwenModel = qwenModel;
     this.dashscopeBaseUrl = dashscopeBaseUrl;
   }
 
   public static AppConfig fromEnvironment() {
+    Properties localProperties = loadLocalProperties();
     return new AppConfig(
-        value("DASHSCOPE_API_KEY", null),
-        value("QWEN_MODEL", "qwen3.8-max"),
-        value("DASHSCOPE_BASE_URL", DEFAULT_DASHSCOPE_BASE_URL));
+        value("DASHSCOPE_API_KEY", null, localProperties),
+        value("QWEN_MODEL", "qwen3.8-max", localProperties),
+        value("DASHSCOPE_BASE_URL", DEFAULT_DASHSCOPE_BASE_URL, localProperties));
   }
 
   public boolean hasDashscopeApiKey() {
@@ -41,11 +48,29 @@ public final class AppConfig {
     return dashscopeBaseUrl;
   }
 
-  private static String value(String name, String defaultValue) {
+  private static String value(String name, String defaultValue, Properties localProperties) {
     String value = System.getenv(name);
-    if (value == null || value.trim().isEmpty()) {
-      return defaultValue;
+    if (value != null && !value.trim().isEmpty()) {
+      return value.trim();
     }
-    return value.trim();
+    String localValue = localProperties.getProperty(name);
+    if (localValue != null && !localValue.trim().isEmpty()) {
+      return localValue.trim();
+    }
+    return defaultValue;
+  }
+
+  private static Properties loadLocalProperties() {
+    Properties properties = new Properties();
+    Path envFile = Path.of(".env");
+    if (!Files.isRegularFile(envFile)) {
+      return properties;
+    }
+    try (InputStream input = Files.newInputStream(envFile)) {
+      properties.load(input);
+    } catch (IOException e) {
+      throw new IllegalStateException("Unable to read local .env file", e);
+    }
+    return properties;
   }
 }

@@ -10,7 +10,7 @@ This repository contains the iLink SDK plus a minimal Bot application entry poin
 
 ## Configure the Qwen key safely
 
-Set these variables in the IDEA Run Configuration for `QwenSmokeTest`, or in a shell. Keep the real key outside this repository.
+Copy `.env.example` to `.env` and fill in the real key locally, or set these variables in the IDEA Run Configuration. Runtime environment variables take precedence over `.env`. Keep the real key outside this repository.
 
 ```text
 DASHSCOPE_API_KEY=<your key>
@@ -18,7 +18,7 @@ QWEN_MODEL=qwen3.8-max
 DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 ```
 
-Run `com.github.wechat.ilink.bot.QwenSmokeTest`. It makes one short `/chat/completions` request and prints only the model response or a sanitized error.
+Run `mvn exec:java -Dexec.mainClass=com.github.wechat.ilink.bot.QwenSmokeTest`. It makes one short `/chat/completions` request and prints only the model response or a sanitized error.
 
 ## Current scope
 
