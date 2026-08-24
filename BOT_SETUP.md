@@ -4,7 +4,7 @@ This repository contains the iLink SDK plus a minimal Bot application entry poin
 
 ## Runtime baseline
 
-- Java: 17
+- Java: 21
 - Build: Maven
 - Logging: SLF4J + Logback, writing to console and `logs/ilink-bot.log`
 
