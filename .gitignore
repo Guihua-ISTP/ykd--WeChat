@@ -1,0 +1,10 @@
+target/
+logs/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+
+# IntelliJ IDEA local state
+.idea/
