@@ -25,7 +25,7 @@ public final class IntentRecognizer {
       Pattern.compile("(?:会不会|会|有)?(?:下雨|降雨)(?:吗|么)?");
   private static final Pattern TRAILING_PARTICLE = Pattern.compile("[呢吗么呀啊吧？?。！!，,\\s]+$");
   private static final Pattern LOCATION_REPLY_PREFIX =
-      Pattern.compile("^(?:我在|我住在|位置是|地点是|查|查询|看看)\\s*");
+      Pattern.compile("^(?:那|那么)?(?:我在|我住在|位置是|地点是|查|查询|看看)?\\s*");
 
   public Result recognize(String text) {
     if (text == null || text.isBlank()) {

@@ -68,27 +68,6 @@ public final class AppConfig {
     return value("QWEN_TTS_VOICE", "Cherry", loadLocalProperties());
   }
 
-  public String getWeatherApiBaseUrl() {
-    return value("WEATHER_API_BASE_URL", "https://api.weatherapi.com/v1", loadLocalProperties());
-  }
-
-  public boolean hasWeatherApiKey() {
-    String key = getWeatherApiKey();
-    return key != null && !key.isBlank();
-  }
-
-  public String requireWeatherApiKey() {
-    String key = getWeatherApiKey();
-    if (key == null || key.isBlank()) {
-      throw new IllegalStateException("WEATHER_API_KEY is required for weather queries");
-    }
-    return key;
-  }
-
-  private String getWeatherApiKey() {
-    return value("WEATHER_API_KEY", null, loadLocalProperties());
-  }
-
   public String getSeniverseApiBaseUrl() {
     return value(
         "SENIVERSE_API_BASE_URL", "https://api.seniverse.com/v3", loadLocalProperties());
@@ -108,7 +87,7 @@ public final class AppConfig {
   }
 
   public boolean hasWeatherProvider() {
-    return hasSeniverseApiKey() || hasWeatherApiKey();
+    return hasSeniverseApiKey();
   }
 
   private String getSeniverseApiKey() {

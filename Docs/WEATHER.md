@@ -4,11 +4,11 @@
 
 1. `IntentRecognizer` 识别天气、气温、温度、下雨等表达，并提取可能的地点。
 2. 用户没有提供地点时，机器人询问城市，并在 2 分钟内将下一条文字视为地点补充。
-3. 心知天气作为主服务，优先使用中文城市名查询实时天气。
+3. 使用心知天气中文城市接口查询实时天气。
 4. 输入包含区县时，候选地点按“所属城市 → 去掉行政后缀的城市名 → 原始地址”查询。例如“常州市新北区”会优先查询“常州市”。
-5. 心知天气调用失败时，使用 Open-Meteo Geocoding 获取经纬度，再调用 WeatherAPI.com 作为备用。
+5. 查询成功后保留 2 分钟天气上下文，因此“那苏州市呢”仍会进入天气查询。
 
-心知天气对中国城市覆盖更完整，可以直接查询宣城、杭州等城市；备用链路避免单个服务临时故障导致整个天气模块不可用。
+当前 Demo 只处理中国城市，不再调用 WeatherAPI 或 Open-Meteo。心知天气可以直接查询宣城、杭州、成都、乌鲁木齐等城市。
 
 ## 可用表达
 
@@ -26,7 +26,6 @@
 
 ```text
 SENIVERSE_API_KEY=<your Seniverse key>
-WEATHER_API_KEY=<your WeatherAPI.com key>
 ```
 
 单独验证天气接口：
@@ -37,7 +36,7 @@ mvn -q compile exec:java \
   -Dexec.args='常州市新北区'
 ```
 
-主服务使用[心知天气 API](https://www.seniverse.com/docs/)，备用链路使用 [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) 和 [WeatherAPI.com](https://www.weatherapi.com/docs/)。
+天气服务使用[心知天气 API](https://www.seniverse.com/docs/)。当前实现包含 10 分钟查询缓存，并按开发者套餐要求将调用频率限制为每秒一次。
 
 ## 未采用的示例工程
 

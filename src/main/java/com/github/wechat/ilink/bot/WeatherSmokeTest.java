@@ -5,7 +5,7 @@ import com.github.wechat.ilink.bot.weather.Weather;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Isolated WeatherAPI integration check; it does not contact WeChat. */
+/** Isolated Seniverse integration check; it does not contact WeChat. */
 public final class WeatherSmokeTest {
   private static final Logger log = LoggerFactory.getLogger(WeatherSmokeTest.class);
 

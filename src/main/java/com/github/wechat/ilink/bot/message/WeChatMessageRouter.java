@@ -177,6 +177,8 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
       String reply = weather.current(location).toChineseText();
       client.sendText(sender, reply);
       memory.addTurn(sender, userText, reply);
+      awaitingWeatherLocation.put(
+          sender, System.currentTimeMillis() + WEATHER_LOCATION_WAIT_MILLIS);
       log.info("Sent current weather reply to userId={} for location={}", sender, location);
     } catch (IOException weatherError) {
       log.warn(

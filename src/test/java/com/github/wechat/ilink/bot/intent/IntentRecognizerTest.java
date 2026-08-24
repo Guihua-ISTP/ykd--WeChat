@@ -51,5 +51,6 @@ class IntentRecognizerTest {
   @Test
   void extractsLocationFromFollowUpReply() {
     assertEquals("常州市新北区", recognizer.extractLocationReply("我在常州市新北区"));
+    assertEquals("苏州市", recognizer.extractLocationReply("那苏州市呢"));
   }
 }
