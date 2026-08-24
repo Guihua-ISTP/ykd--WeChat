@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.wechat.ilink.bot.config.AppConfig;
+import com.github.wechat.ilink.bot.memory.ConversationMemoryStore.Turn;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -43,10 +45,14 @@ public final class QwenClient {
   }
 
   public String chat(String userMessage) throws IOException {
+    return chat(List.of(), userMessage);
+  }
+
+  public String chat(List<Turn> history, String userMessage) throws IOException {
     if (userMessage == null || userMessage.isBlank()) {
       throw new IllegalArgumentException("user message must not be blank");
     }
-    ObjectNode requestBody = newRequestBody();
+    ObjectNode requestBody = newRequestBody(history);
     requestBody
         .withArray("messages")
         .addObject()
@@ -57,6 +63,11 @@ public final class QwenClient {
 
   /** Uses the configured vision-capable Qwen model to describe an image and extract visible text. */
   public String chatWithImage(byte[] imageBytes, String mimeType, String userPrompt) throws IOException {
+    return chatWithImage(List.of(), imageBytes, mimeType, userPrompt);
+  }
+
+  public String chatWithImage(
+      List<Turn> history, byte[] imageBytes, String mimeType, String userPrompt) throws IOException {
     if (imageBytes == null || imageBytes.length == 0) {
       throw new IllegalArgumentException("image bytes must not be empty");
     }
@@ -66,7 +77,7 @@ public final class QwenClient {
     if (userPrompt == null || userPrompt.isBlank()) {
       throw new IllegalArgumentException("image prompt must not be blank");
     }
-    ObjectNode requestBody = newRequestBody();
+    ObjectNode requestBody = newRequestBody(history);
     ArrayNode content =
         requestBody.withArray("messages").addObject().put("role", "user").putArray("content");
     content.addObject().put("type", "text").put("text", userPrompt);
@@ -78,14 +89,24 @@ public final class QwenClient {
     return execute(requestBody);
   }
 
-  private ObjectNode newRequestBody() {
+  private ObjectNode newRequestBody(List<Turn> history) {
     ObjectNode requestBody = objectMapper.createObjectNode();
     requestBody.put("model", config.getQwenModel());
     requestBody.put("stream", false);
-    requestBody.putArray("messages")
+    ArrayNode messages = requestBody.putArray("messages");
+    messages
         .addObject()
         .put("role", "system")
         .put("content", config.getWeChatSystemPrompt());
+    if (history != null) {
+      for (Turn turn : history) {
+        if (turn == null) {
+          continue;
+        }
+        messages.addObject().put("role", "user").put("content", turn.user());
+        messages.addObject().put("role", "assistant").put("content", turn.assistant());
+      }
+    }
     return requestBody;
   }
 

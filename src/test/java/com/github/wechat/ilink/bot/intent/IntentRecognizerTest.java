@@ -1,0 +1,36 @@
+package com.github.wechat.ilink.bot.intent;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import org.junit.jupiter.api.Test;
+
+class IntentRecognizerTest {
+  private final IntentRecognizer recognizer = new IntentRecognizer();
+
+  @Test
+  void recognizesWeatherAndExtractsLocation() {
+    IntentRecognizer.Result result = recognizer.recognize("北京今天天气怎么样？");
+    assertEquals(IntentRecognizer.Intent.WEATHER, result.intent());
+    assertEquals("北京", result.location());
+  }
+
+  @Test
+  void asksForLocationWhenOnlyWeatherIsProvided() {
+    IntentRecognizer.Result result = recognizer.recognize("查一下天气");
+    assertEquals(IntentRecognizer.Intent.WEATHER, result.intent());
+    assertNull(result.location());
+  }
+
+  @Test
+  void recognizesRainQuestion() {
+    IntentRecognizer.Result result = recognizer.recognize("上海明天会下雨吗");
+    assertEquals(IntentRecognizer.Intent.WEATHER, result.intent());
+    assertEquals("上海", result.location());
+  }
+
+  @Test
+  void leavesGeneralConversationForLlm() {
+    assertEquals(IntentRecognizer.Intent.CHAT, recognizer.recognize("给我讲个笑话").intent());
+  }
+}

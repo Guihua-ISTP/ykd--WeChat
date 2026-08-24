@@ -11,6 +11,8 @@ import java.util.Properties;
 public final class AppConfig {
   public static final String DEFAULT_DASHSCOPE_BASE_URL =
       "https://dashscope.aliyuncs.com/compatible-mode/v1";
+  public static final String DEFAULT_DASHSCOPE_NATIVE_BASE_URL =
+      "https://dashscope.aliyuncs.com/api/v1";
 
   private final String dashscopeApiKey;
   private final String qwenModel;
@@ -47,6 +49,44 @@ public final class AppConfig {
 
   public String getDashscopeBaseUrl() {
     return dashscopeBaseUrl;
+  }
+
+  public String getDashscopeNativeBaseUrl() {
+    return value(
+        "DASHSCOPE_NATIVE_BASE_URL", DEFAULT_DASHSCOPE_NATIVE_BASE_URL, loadLocalProperties());
+  }
+
+  public String getQwenAsrModel() {
+    return value("QWEN_ASR_MODEL", "qwen3-asr-flash", loadLocalProperties());
+  }
+
+  public String getQwenTtsModel() {
+    return value("QWEN_TTS_MODEL", "qwen3-tts-flash", loadLocalProperties());
+  }
+
+  public String getQwenTtsVoice() {
+    return value("QWEN_TTS_VOICE", "Cherry", loadLocalProperties());
+  }
+
+  public String getWeatherApiBaseUrl() {
+    return value("WEATHER_API_BASE_URL", "https://api.weatherapi.com/v1", loadLocalProperties());
+  }
+
+  public boolean hasWeatherApiKey() {
+    String key = getWeatherApiKey();
+    return key != null && !key.isBlank();
+  }
+
+  public String requireWeatherApiKey() {
+    String key = getWeatherApiKey();
+    if (key == null || key.isBlank()) {
+      throw new IllegalStateException("WEATHER_API_KEY is required for weather queries");
+    }
+    return key;
+  }
+
+  private String getWeatherApiKey() {
+    return value("WEATHER_API_KEY", null, loadLocalProperties());
   }
 
   public boolean isWeChatAutoReplyEnabled() {
