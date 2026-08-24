@@ -113,6 +113,19 @@ public final class AppConfig {
         loadLocalProperties());
   }
 
+  public boolean isRagEnabled() {
+    return Boolean.parseBoolean(value("RAG_ENABLED", "true", loadLocalProperties()));
+  }
+
+  public int getRagTopK() {
+    String configured = value("RAG_TOP_K", "2", loadLocalProperties());
+    try {
+      return Math.max(1, Math.min(5, Integer.parseInt(configured)));
+    } catch (NumberFormatException e) {
+      return 2;
+    }
+  }
+
   private static String value(String name, String defaultValue, Properties localProperties) {
     String value = System.getenv(name);
     if (value != null && !value.trim().isEmpty()) {

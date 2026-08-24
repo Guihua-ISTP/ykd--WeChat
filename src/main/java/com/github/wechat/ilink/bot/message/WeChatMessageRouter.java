@@ -6,6 +6,12 @@ import com.github.wechat.ilink.bot.intent.IntentRecognizer;
 import com.github.wechat.ilink.bot.intent.IntentRecognizer.Intent;
 import com.github.wechat.ilink.bot.llm.QwenClient;
 import com.github.wechat.ilink.bot.memory.ConversationMemoryStore;
+import com.github.wechat.ilink.bot.rag.KeywordRagRetriever;
+import com.github.wechat.ilink.bot.rag.RagPromptBuilder;
+import com.github.wechat.ilink.bot.routing.MessageRoutePlanner;
+import com.github.wechat.ilink.bot.routing.MessageRoutePlanner.RouteType;
+import com.github.wechat.ilink.bot.skill.BotSelfCheckSkill;
+import com.github.wechat.ilink.bot.skill.SkillRegistry;
 import com.github.wechat.ilink.bot.speech.AudioConverter;
 import com.github.wechat.ilink.bot.speech.QwenAsrClient;
 import com.github.wechat.ilink.bot.speech.QwenTtsClient;
@@ -44,6 +50,7 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
   private final AudioConverter audioConverter = new AudioConverter(Path.of("runtime", "audio"));
   private final IntentRecognizer intentRecognizer = new IntentRecognizer();
   private final ToolRegistry toolRegistry;
+  private final MessageRoutePlanner routePlanner;
   private final ConversationMemoryStore memory;
   private final MessageDeduplicator deduplicator =
       new MessageDeduplicator(Duration.ofMinutes(5), 2_000);
@@ -71,6 +78,24 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
                 new WeatherTool(new Weather(config), objectMapper),
                 new CalculatorTool(objectMapper),
                 new DateTimeTool(objectMapper)));
+    SkillRegistry skillRegistry =
+        new SkillRegistry(
+            List.of(
+                new BotSelfCheckSkill(
+                    config,
+                    toolRegistry.names(),
+                    Path.of("runtime", "wechat-session.json"))));
+    KeywordRagRetriever ragRetriever =
+        KeywordRagRetriever.fromResource(objectMapper, "/rag/bot-knowledge.json");
+    this.routePlanner =
+        new MessageRoutePlanner(
+            skillRegistry, ragRetriever, config.isRagEnabled(), config.getRagTopK());
+    log.info(
+        "Initialized message knowledge routing: skills={}, ragEnabled={}, ragDocuments={}, ragTopK={}",
+        skillRegistry.names(),
+        config.isRagEnabled(),
+        ragRetriever.size(),
+        config.getRagTopK());
   }
 
   @Override
@@ -141,13 +166,10 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
         client.sendText(sender, "已清除当前会话的短期记忆。");
         return;
       }
-      String reply =
-          config.isWeChatLlmReplyEnabled()
-              ? qwenClient.chatWithTools(memory.getRecentTurns(sender), text, toolRegistry).answer()
-              : config.getWeChatAutoReplyText();
-      client.sendText(sender, reply);
-      memory.addTurn(sender, text, reply);
-      log.info("Sent text reply to userId={}", sender);
+      GeneratedReply generated = generateReply(sender, text);
+      client.sendText(sender, generated.text());
+      memory.addTurn(sender, text, generated.text());
+      logRoute(sender, "text", generated.decision());
     } catch (Exception e) {
       log.error("Failed to process text message for userId={}: {}", sender, e.getMessage(), e);
       sendFailure(sender, "消息处理失败，请稍后重试。");
@@ -208,12 +230,18 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
       transcript = transcript.trim();
       log.info("Recognized voice for userId={} via {}: chars={}", sender, transcriptSource, transcript.length());
 
-      String reply =
-          config.isWeChatLlmReplyEnabled()
-              ? qwenClient.chatWithTools(memory.getRecentTurns(sender), transcript, toolRegistry).answer()
-              : config.getWeChatAutoReplyText();
+      IntentRecognizer.Result recognized = intentRecognizer.recognize(transcript);
+      GeneratedReply plannedReply;
+      if (recognized.intent() == Intent.CLEAR_MEMORY) {
+        memory.clear(sender);
+        plannedReply = new GeneratedReply("已清除当前会话的短期记忆。", null);
+      } else {
+        plannedReply = generateReply(sender, transcript);
+      }
+      String reply = plannedReply.text();
       client.sendText(sender, "语音识别：" + transcript + "\n\n" + reply);
       memory.addTurn(sender, "[语音] " + transcript, reply);
+      logRoute(sender, "voice", plannedReply.decision());
 
       QwenTtsClient.Audio generated = ttsClient.synthesize(textForSpeech(reply));
       byte[] mp3 = audioConverter.toMp3(generated);
@@ -223,6 +251,38 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
       log.error("Failed to process voice for userId={}: {}", sender, e.getMessage(), e);
       sendFailure(sender, "语音处理失败，请稍后重试或暂时发送文字。");
     }
+  }
+
+  private GeneratedReply generateReply(String sender, String userMessage) throws Exception {
+    MessageRoutePlanner.Decision decision = routePlanner.plan(userMessage);
+    if (decision.type() == RouteType.SKILL) {
+      return new GeneratedReply(decision.skill().execute(userMessage), decision);
+    }
+    if (!config.isWeChatLlmReplyEnabled()) {
+      return new GeneratedReply(config.getWeChatAutoReplyText(), decision);
+    }
+    String modelInput =
+        decision.type() == RouteType.RAG
+            ? RagPromptBuilder.enhance(userMessage, decision.ragHits())
+            : userMessage;
+    String reply =
+        qwenClient.chatWithTools(memory.getRecentTurns(sender), modelInput, toolRegistry).answer();
+    return new GeneratedReply(reply, decision);
+  }
+
+  private void logRoute(
+      String sender, String messageType, MessageRoutePlanner.Decision decision) {
+    if (decision == null) {
+      log.info("Sent {} reply to userId={}; route=CLEAR_MEMORY", messageType, sender);
+      return;
+    }
+    log.info(
+        "Sent {} reply to userId={}; route={}; skill={}; ragDocuments={}",
+        messageType,
+        sender,
+        decision.type(),
+        decision.skill() == null ? "-" : decision.skill().name(),
+        decision.ragHits().stream().map(hit -> hit.document().id()).toList());
   }
 
   private void sendFailure(String sender, String message) {
@@ -341,4 +401,6 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
   }
 
   private record PendingImage(MessageItem item, ScheduledFuture<?> flushTask) {}
+
+  private record GeneratedReply(String text, MessageRoutePlanner.Decision decision) {}
 }

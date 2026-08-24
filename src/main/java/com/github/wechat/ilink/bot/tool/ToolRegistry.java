@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 
 /** Registers tools, exports OpenAI-compatible definitions, validates arguments, and executes calls. */
 public final class ToolRegistry {
@@ -66,5 +67,9 @@ public final class ToolRegistry {
 
   public int size() {
     return tools.size();
+  }
+
+  public List<String> names() {
+    return List.copyOf(tools.keySet());
   }
 }
