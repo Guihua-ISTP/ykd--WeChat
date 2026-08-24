@@ -33,4 +33,23 @@ class IntentRecognizerTest {
   void leavesGeneralConversationForLlm() {
     assertEquals(IntentRecognizer.Intent.CHAT, recognizer.recognize("给我讲个笑话").intent());
   }
+
+  @Test
+  void acceptsGreetingBeforeWeatherQuestion() {
+    IntentRecognizer.Result result = recognizer.recognize("你好，今天天气如何");
+    assertEquals(IntentRecognizer.Intent.WEATHER, result.intent());
+    assertNull(result.location());
+  }
+
+  @Test
+  void acceptsConversationalWeatherQuestion() {
+    IntentRecognizer.Result result = recognizer.recognize("那苏州市的天气呢");
+    assertEquals(IntentRecognizer.Intent.WEATHER, result.intent());
+    assertEquals("苏州市", result.location());
+  }
+
+  @Test
+  void extractsLocationFromFollowUpReply() {
+    assertEquals("常州市新北区", recognizer.extractLocationReply("我在常州市新北区"));
+  }
 }

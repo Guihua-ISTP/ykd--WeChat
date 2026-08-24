@@ -35,6 +35,8 @@
 
 `Weather` 类调用 WeatherAPI.com 的 `/current.json`，输出地点、天气、温度、体感温度、湿度、风向风速、降水、当地时间和数据更新时间。密钥仅从 `WEATHER_API_KEY` 读取。
 
+中文地名不能直接依赖 WeatherAPI 的全球模糊匹配。例如，“常州市新北区”和“苏州市”曾分别被错误匹配到朝鲜新义州和韩国杨州。当前流程先通过 Open-Meteo Geocoding 查询坐标，并对中文查询强制限定 `countryCode=CN`；区县无法精确命中时逐级回退到所属城市，再用经纬度查询 WeatherAPI。机器人等待用户补充城市的状态保留 2 分钟，因此“今天天气如何 → 常州市新北区”可以连续完成。
+
 申请地址：[WeatherAPI.com 注册页面](https://www.weatherapi.com/signup.aspx)。获得密钥后写入本地 `.env`：
 
 ```text

@@ -25,4 +25,11 @@ class WeatherTest {
     assertEquals("晴", report.condition());
     assertTrue(report.toChineseText().contains("31.2℃"));
   }
+
+  @Test
+  void createsCityFallbackCandidatesForChineseDistrict() {
+    assertEquals(
+        java.util.List.of("常州市新北区", "常州市", "常州"),
+        Weather.locationCandidates("常州市新北区").stream().toList());
+  }
 }

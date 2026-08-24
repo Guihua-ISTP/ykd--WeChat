@@ -14,6 +14,7 @@ import com.github.wechat.ilink.sdk.core.listener.OnMessageListener;
 import com.github.wechat.ilink.sdk.core.model.MessageItem;
 import com.github.wechat.ilink.sdk.core.model.WeixinMessage;
 import com.github.wechat.ilink.sdk.core.model.VoiceItem;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -30,6 +31,7 @@ import org.slf4j.LoggerFactory;
 public final class WeChatMessageRouter implements OnMessageListener, AutoCloseable {
   private static final Logger log = LoggerFactory.getLogger(WeChatMessageRouter.class);
   private static final long ATTACHMENT_WAIT_SECONDS = 3L;
+  private static final long WEATHER_LOCATION_WAIT_MILLIS = Duration.ofMinutes(2).toMillis();
 
   private final AtomicReference<ILinkClient> clientRef;
   private final AppConfig config;
@@ -47,6 +49,7 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
       Executors.newSingleThreadScheduledExecutor(
           runnable -> Thread.ofPlatform().name("wechat-attachment-buffer").daemon(true).unstarted(runnable));
   private final ConcurrentHashMap<String, PendingImage> pendingImages = new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<String, Long> awaitingWeatherLocation = new ConcurrentHashMap<>();
 
   public WeChatMessageRouter(
       AtomicReference<ILinkClient> clientRef,
@@ -130,8 +133,22 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
         return;
       }
       if (recognized.intent() == Intent.WEATHER) {
+        if (recognized.location() == null) {
+          awaitingWeatherLocation.put(
+              sender, System.currentTimeMillis() + WEATHER_LOCATION_WAIT_MILLIS);
+        } else {
+          awaitingWeatherLocation.remove(sender);
+        }
         replyToWeather(client, sender, text, recognized.location());
         return;
+      }
+      if (isAwaitingWeatherLocation(sender)) {
+        String location = intentRecognizer.extractLocationReply(text);
+        if (location != null) {
+          awaitingWeatherLocation.remove(sender);
+          replyToWeather(client, sender, text, location);
+          return;
+        }
       }
       String reply =
           config.isWeChatLlmReplyEnabled()
@@ -156,10 +173,29 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
       client.sendText(sender, "天气功能代码已就绪，但尚未配置 WEATHER_API_KEY。");
       return;
     }
-    String reply = weather.current(location).toChineseText();
-    client.sendText(sender, reply);
-    memory.addTurn(sender, userText, reply);
-    log.info("Sent current weather reply to userId={} for location={}", sender, location);
+    try {
+      String reply = weather.current(location).toChineseText();
+      client.sendText(sender, reply);
+      memory.addTurn(sender, userText, reply);
+      log.info("Sent current weather reply to userId={} for location={}", sender, location);
+    } catch (IOException weatherError) {
+      log.warn(
+          "Weather lookup failed for userId={} location={}: {}",
+          sender,
+          location,
+          weatherError.getMessage());
+      client.sendText(sender, "天气查询失败：" + weatherError.getMessage());
+    }
+  }
+
+  private boolean isAwaitingWeatherLocation(String sender) {
+    Long expiresAt = awaitingWeatherLocation.get(sender);
+    if (expiresAt == null) return false;
+    if (expiresAt < System.currentTimeMillis()) {
+      awaitingWeatherLocation.remove(sender, expiresAt);
+      return false;
+    }
+    return true;
   }
 
   private void replyToImage(String sender, MessageItem image, String textPrompt) {
@@ -344,6 +380,7 @@ public final class WeChatMessageRouter implements OnMessageListener, AutoCloseab
     for (PendingImage pending : pendingImages.values()) {
       pending.flushTask().cancel(false);
     }
+    awaitingWeatherLocation.clear();
     scheduler.close();
     tasks.close();
   }
