@@ -73,8 +73,8 @@ public final class WeChatBotApplication {
       for (WeixinMessage message : messages) {
         String sender = message.getFrom_user_id();
         String text = readText(message);
-        log.info("Received WeChat message: fromUserId={}, text={}", sender, text);
-        if (!appConfig.isWeChatAutoReplyEnabled() || sender == null || sender.isBlank()) {
+        log.info("Received WeChat message: fromUserId={}, text={}", sender, text == null ? "<non-text message>" : text);
+        if (!isReplyableIncomingMessage(sender, text)) {
           continue;
         }
         try {
@@ -91,14 +91,29 @@ public final class WeChatBotApplication {
 
     private static String readText(WeixinMessage message) {
       if (message.getItem_list() == null) {
-        return "<non-text message>";
+        return null;
       }
       for (MessageItem item : message.getItem_list()) {
         if (item.getText_item() != null) {
           return item.getText_item().getText();
         }
       }
-      return "<non-text message>";
+      return null;
+    }
+
+    private boolean isReplyableIncomingMessage(String sender, String text) {
+      if (!appConfig.isWeChatAutoReplyEnabled() || sender == null || sender.isBlank()) {
+        return false;
+      }
+      ILinkClient client = clientRef.get();
+      if (client == null || client.getLoginContext() == null) {
+        return false;
+      }
+      if (sender.equals(client.getLoginContext().getBotId())) {
+        log.debug("Ignored the Bot's own outbound message");
+        return false;
+      }
+      return text != null && !text.isBlank();
     }
   }
 }
