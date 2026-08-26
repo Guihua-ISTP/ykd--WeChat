@@ -1,717 +1,214 @@
-# wechat-ilink-sdk
+# 智能旅行规划微信 Agent
 
-> 企业化设计的微信 iLink Bot Java SDK，支持二维码登录、消息收发、输入态管理、图片/文件/语音/视频发送、媒体下载与会话上下文管理。
+一个基于 Java 21、微信 iLink SDK 与通义千问构建的自主规划型旅行助手。用户只需用一句话描述出发地、目的地、日期、天数、人数、预算和偏好，Agent 会自行拆解任务，调用天气、旅行知识库、地图与预算工具，审校结果并返回 Markdown 和 PDF 旅行方案。
 
----
+> 项目定位为教学与演示用途的 MVP。天气、交通、票价和景点营业信息来自第三方服务，出行前仍需通过官方渠道复核。
 
-## 📋 概述
+## 核心能力
 
-`wechat-ilink-sdk` 是一个面向 Java 开发者的微信 iLink Bot SDK，目标是为业务系统提供一套清晰、稳定、易集成的客户端能力。
+- **自主任务拆解**：从一句自然语言目标中提取旅行参数，依次完成天气查询、景点检索、行程编排、预算分配和方案审校。
+- **微信多模态交互**：支持文字聊天、图片理解、语音识别与语音回复。
+- **RAG 旅行知识库**：使用 `qwen3.7-text-embedding` 召回本地旅行知识；知识库外城市由千问通用知识兜底。
+- **Skill 约束审校**：内置旅行规划与方案审校 Skill，可发现预算、行程强度和重复景点等问题。
+- **多日天气规划**：使用 Open-Meteo 获取行程日期内的逐日天气；超出预报范围时明确降级说明。
+- **动态地图增强**：可选接入百度地图，补充景点地址、评分、开放时间和交通候选。
+- **结构化交付**：生成排版后的 Markdown 与中文 PDF 附件。
+- **上下文与断点续跑**：保存短期对话和未完成旅行任务，支持补充出发地、目的地及继续执行。
+- **通用工具调用**：提供天气、计算器和日期时间工具，支持串行与并行调用。
 
-当前版本已经覆盖 iLink Bot 的核心主链路：
+## 工作流程
 
-- 🔐 二维码登录与登录状态轮询
-- 📨 长轮询获取消息
-- 💬 基于最新 `contextToken` 的文本发送
-- 🖼️ 图片、文件、语音、视频发送
-- ⌨️ 输入状态开始 / 停止
-- ⏳ 带输入态发送文本
-- 📥 媒体消息下载与 AES 解密
-- 📝 会话上下文缓存与清理
-- 🏗️ Builder 模式创建客户端
-- ⚙️ 配置化、状态管理、心跳探测、监听器机制
-
-SDK 采用 Builder 模式创建客户端，并内置统一配置、状态管理、异常体系、线程池与资源释放机制，适合在后端服务、机器人程序和集成型项目中使用。
-
----
-
-## 📦 依赖配置
-
-### Maven
-
-```xml
-<dependency>
-    <groupId>io.github.lith0924</groupId>
-    <artifactId>wechat-ilink-sdk</artifactId>
-    <version>2.3.3</version>
-</dependency>
+```mermaid
+flowchart LR
+    A[微信一句话需求] --> B[意图识别与参数抽取]
+    B --> C{信息完整?}
+    C -- 否 --> D[追问缺失信息]
+    D --> B
+    C -- 是 --> E[任务拆解]
+    E --> F[天气查询]
+    E --> G[RAG 景点检索]
+    E --> H[地图动态增强]
+    F --> I[千问生成结构化行程]
+    G --> I
+    H --> I
+    I --> J[预算计算与 Skill 审校]
+    J --> K[Markdown + PDF]
+    K --> L[微信附件回复]
 ```
 
-### Gradle
+## 技术栈
 
-```groovy
-implementation 'io.github.lith0924:wechat-ilink-sdk:2.3.3'
-```
-
----
-
-## ✨ 主要特性
-
-- 🔐 二维码登录与异步登录结果获取
-- 📊 登录状态与连接状态管理
-- 🏗️ Builder 模式创建客户端
-- 👂 登录、消息、心跳监听器
-- ❤️ 自动心跳健康探测
-- 💬 基于最新 `contextToken` 的消息发送模型
-- 📝 文本消息发送
-- 🖼️ 图片消息发送
-- 📄 文件消息发送
-- 🎤 语音消息发送
-- 📹 视频消息发送
-- ⌨️ 输入状态开始 / 停止控制
-- ⏳ 带输入态发送文本
-- 📥 媒体下载与 AES 解密
-- 📝 会话上下文清理
-- ⚙️ 可配置超时、重试、退避与线程池参数
-- 🔄 `AutoCloseable` 生命周期支持
-
----
-
-## 📁 项目结构
-
-### 🏛️ 核心门面
-
-| 组件 | 说明 |
+| 模块 | 技术 |
 |---|---|
-| `ILinkClient` | SDK 主入口，负责登录、消息、输入态、媒体与生命周期管理 |
-| `ILinkClientBuilder` | 客户端构建器，用于配置监听器和自定义参数 |
+| 语言与构建 | Java 21、Maven |
+| 微信接入 | WeChat iLink SDK |
+| 大模型 | 阿里云百炼 / 通义千问 |
+| 向量模型 | `qwen3.7-text-embedding` |
+| 网络与 JSON | OkHttp、Jackson |
+| 天气 | Open-Meteo；心知天气用于通用天气工具 |
+| 地图 | 百度地图 Web API（可选） |
+| 文档 | CommonMark、OpenHTMLToPDF、PDFBox |
+| 测试 | JUnit 5、MockWebServer |
 
-### 🚀 核心服务
+## 快速开始
 
-| 组件 | 说明 |
-|---|---|
-| `LoginService` | 处理二维码获取与登录状态轮询 |
-| `UpdateService` | 处理 `getUpdates` 长轮询与消息获取 |
-| `MessageService` | 处理文本、图片、文件、语音、视频消息发送 |
-| `TypingService` | 处理输入状态控制 |
-| `MediaService` | 处理媒体上传、下载与 AES 解密 |
+### 1. 环境要求
 
-### 🔄 状态与上下文
+- JDK 21
+- Maven 3.9 或更高版本
+- 可用的阿里云百炼 API Key
+- FFmpeg（仅在语音合成结果需要转码时使用）
+- IntelliJ IDEA（可选）
 
-| 组件 | 说明 |
-|---|---|
-| `LoginStatus` | 登录流程状态 |
-| `ConnectionStatus` | 客户端连接状态 |
-| `LoginContext` | 登录成功后的凭证与基础信息 |
-| `ConversationContext` | 单用户会话上下文，缓存最新 `contextToken` 与 `typingTicket` |
+检查本地环境：
 
-### 🏗️ 基础设施层
-
-| 组件 | 说明 |
-|---|---|
-| `ILinkConfig` | 客户端配置对象 |
-| `ExecutorManager` | 线程池管理 |
-| `RetryPolicy` | 重试策略 |
-| `HeartbeatService` | 心跳 / 健康探测 |
-| `BusinessApiClient` | 业务接口调用封装 |
-| `HttpClientFacade` | HTTP 请求封装 |
-| `ListenerRegistry` | 监听器注册中心 |
-
----
-
-## 🚀 快速开始
-
-### 1. 创建客户端
-
-#### 默认配置
-
-```java
-ILinkClient client = ILinkClient.builder().build();
+```bash
+java -version
+mvn -version
+ffmpeg -version
 ```
 
-#### 自定义监听器
+### 2. 配置环境变量
 
-```java
-ILinkClient client = ILinkClient.builder()
-    .onLogin(new OnLoginListener() {
-        @Override
-        public void onLoginSuccess(LoginContext context) {
-            System.out.println("登录成功，botId = " + context.getBotId());
-        }
+进入项目目录并复制配置模板：
 
-        @Override
-        public void onLoginFailure(Throwable throwable) {
-            System.err.println("登录失败: " + throwable.getMessage());
-        }
-    })
-    .onMessage(new OnMessageListener() {
-        @Override
-        public void onMessages(List<WeixinMessage> messages) {
-            for (WeixinMessage msg : messages) {
-                System.out.println("收到消息，fromUserId = " + msg.getFrom_user_id());
-            }
-        }
-    })
-    .build();
+```bash
+cd wechat-bot
+cp .env.example .env
 ```
 
-### 2. 执行登录
+至少填写：
 
-```java
-String qrCodeContent = client.executeLogin();
-System.out.println("请将以下内容渲染为二维码后扫码登录：");
-System.out.println(qrCodeContent);
-
-LoginContext context = client.getLoginFuture().get();
-System.out.println("登录成功，botId = " + context.getBotId());
+```dotenv
+DASHSCOPE_API_KEY=your_dashscope_api_key
+QWEN_MODEL=qwen3.8-max
+WECHAT_LLM_REPLY_ENABLED=true
 ```
 
-### 3. 拉取消息
+常用可选配置：
 
-```java
-List<WeixinMessage> messages = client.getUpdates();
+```dotenv
+# 语音与向量模型，可复用同一个百炼 API Key
+QWEN_ASR_MODEL=qwen3-asr-flash
+QWEN_TTS_MODEL=qwen3-tts-flash
+QWEN_EMBEDDING_MODEL=qwen3.7-text-embedding
 
-for (WeixinMessage msg : messages) {
-    System.out.println("fromUserId = " + msg.getFrom_user_id());
-    System.out.println("contextToken = " + msg.getContext_token());
+# 百度地图服务端 AK；不配置时旅行 Agent 仍可运行
+BAIDU_MAP_AK=
+BAIDU_MAP_MAX_POI_QUERIES=3
 
-    if (msg.getItem_list() != null) {
-        for (MessageItem item : msg.getItem_list()) {
-            if (item.getText_item() != null) {
-                System.out.println("text = " + item.getText_item().getText());
-            }
-        }
-    }
-}
+# RAG 开关
+TRAVEL_RAG_ENABLED=true
+TRAVEL_RAG_TOP_K=4
+TRAVEL_RAG_MIN_SCORE=0.35
 ```
 
----
+`.env`、微信会话、日志和运行时缓存已被 `.gitignore` 排除，禁止将真实密钥复制进源码或提交记录。
 
-## 💬 消息发送
+### 3. 构建与测试
 
-### 发送文本
-
-```java
-client.sendText("user@im.wechat", "Hello, iLink!");
+```bash
+mvn clean test
+mvn clean package
 ```
 
-### 带输入态发送文本
-
-```java
-client.sendTextWithTyping("user@im.wechat", "Hello with typing", 1500L);
-```
-
-### 发送图片
-
-```java
-byte[] imageBytes = Files.readAllBytes(Paths.get("demo.png"));
-client.sendImage("user@im.wechat", imageBytes, "demo.png", "这是一张测试图片");
-```
-
-### 发送文件
-
-```java
-byte[] fileBytes = Files.readAllBytes(Paths.get("demo.pdf"));
-client.sendFile("user@im.wechat", fileBytes, "demo.pdf", "这是一个测试文件");
-```
-
-### 发送语音
-
-```java
-byte[] voiceBytes = Files.readAllBytes(Paths.get("demo.silk"));
-client.sendVoice("user@im.wechat", voiceBytes, "demo.silk", 3000, 16000);
-```
-
-### 发送视频
-
-```java
-byte[] videoBytes = Files.readAllBytes(Paths.get("demo.mp4"));
-client.sendVideo("user@im.wechat", videoBytes, "demo.mp4", 5000, "这是一个测试视频");
-```
-
----
-
-## ⌨️ 输入状态管理
-
-### 开始输入态
-
-```java
-client.startTyping("user@im.wechat");
-```
-
-### 停止输入态
-
-```java
-client.stopTyping("user@im.wechat");
-```
-
----
-
-## 📥 媒体下载
-
-### 直接下载媒体
-
-```java
-byte[] bytes = client.downloadMedia(cdnMedia);
-Files.write(Paths.get("download.bin"), bytes);
-```
-
-### 从收到的消息项中下载媒体
-
-```java
-List<WeixinMessage> messages = client.getUpdates();
-
-for (WeixinMessage msg : messages) {
-    if (msg.getItem_list() == null) {
-        continue;
-    }
-
-    for (MessageItem item : msg.getItem_list()) {
-        if (item.getImage_item() != null
-                || item.getFile_item() != null
-                || item.getVoice_item() != null
-                || item.getVideo_item() != null) {
-
-            byte[] bytes = client.downloadMediaFromMessageItem(item);
-            Files.write(Paths.get("download.bin"), bytes);
-        }
-    }
-}
-```
-
-### 针对特定类型下载
-
-```java
-byte[] imageBytes = client.downloadImageFromMessageItem(item);
-byte[] fileBytes  = client.downloadFileFromMessageItem(item);
-byte[] voiceBytes = client.downloadVoiceFromMessageItem(item);
-byte[] videoBytes = client.downloadVideoFromMessageItem(item);
-```
-
----
-
-## 📜 协议相关概念
-
-这一部分补充 iLink 协议本身的一些核心概念，便于理解 SDK 的设计方式。
-
-### 1. 用户 ID
-
-**普通用户 ID**
+可执行 Fat JAR 将生成在：
 
 ```text
-格式: xxx@im.wechat
-示例: abc123@im.wechat
+target/wechat-ilink-sdk-2.3.3-bot.jar
 ```
 
-**机器人 ID**
+### 4. 启动 Bot
+
+命令行启动：
+
+```bash
+java -jar target/wechat-ilink-sdk-2.3.3-bot.jar
+```
+
+IDEA 启动：
+
+1. 使用 IDEA 打开 `wechat-bot/pom.xml`。
+2. 将 Project SDK 和 Maven Runner JDK 设置为 Java 21。
+3. 运行 `com.github.wechat.ilink.bot.WeChatBotApplication`。
+
+首次运行时按照终端提示打开二维码并在微信中确认授权。授权信息保存在本地 `runtime/`，后续启动会优先恢复会话。停止程序可使用 IDEA 的停止按钮或终端 `Ctrl+C`。
+
+## 使用示例
+
+完整旅行目标：
 
 ```text
-格式: xxx@im.bot
-示例: ba36538a1eb2@im.bot
+2026年10月20日从常州去西安玩4天，2人预算5000元，喜欢历史和美食，节奏轻松
 ```
 
-### 2. contextToken
+缺少信息时，Bot 会追问后再生成文档：
 
-`contextToken` 是消息上下文标识，用于将发送消息与对应会话关联起来。
-
-#### 来源
-
-从接收到的消息对象中获取：
-
-```java
-String contextToken = msg.getContext_token();
+```text
+用户：从常州去玩4天，2人预算5000元
+Bot：为了生成完整方案，请告诉我目的地是哪里。
+用户：苏州
 ```
 
-#### 用途
+其他能力示例：
 
-发送文本、图片、文件、语音、视频，以及输入态控制时，底层都会依赖这个上下文标识。
-
-#### SDK 中的处理方式
-
-新版 SDK 不要求你手动传入 `contextToken`，而是通过 `getUpdates()` 拉取消息后，自动把最新 `contextToken` 缓存到 `ConversationContext` 中，后续发送时自动使用。
-
-### 3. cursor 游标机制
-
-`cursor` 是消息分页与增量拉取的关键机制。
-
-#### 首次拉取
-
-首次调用时，`cursor` 为空字符串：
-
-```java
-List<WeixinMessage> messages = client.getUpdates();
+```text
+帮我查杭州未来三天的天气
+计算 (128 + 72) * 3
+现在北京时间是多少
 ```
 
-SDK 内部会自动管理 `cursor`，业务层通常不需要手动维护。
+## 项目结构
 
-#### 协议语义
+```text
+wechat-bot/
+├── pom.xml
+├── .env.example
+├── THIRD_PARTY_NOTICES.md
+└── src/
+    ├── main/
+    │   ├── java/com/github/wechat/ilink/
+    │   │   ├── bot/          # Agent、消息路由、RAG、Skill、工具与外部服务
+    │   │   └── sdk/          # 微信 iLink SDK
+    │   └── resources/
+    │       ├── skills/       # 旅行规划与审校 Skill
+    │       └── travel-rag/   # 已构建的本地向量索引
+    └── test/                 # 单元、边界、降级与文档渲染测试
+```
 
-- 新 cursor：获取该 cursor 之后的新消息
-- 旧 cursor：可能返回该 cursor 及之后的历史数据
-- 首次调用：cursor 为空字符串
+以下目录只在本地运行时产生，不会进入版本控制：
 
-新版 SDK 已在 `UpdateService` 内部封装了 `cursor` 存储与更新逻辑。
-
-### 4. client_id
-
-`client_id` 用于消息幂等控制，是每次发送消息时的唯一标识。
-
-#### 作用
-
-- 避免重复发送导致重复接收
-- 用于服务端幂等判定
-
-#### SDK 中的处理方式
-
-新版 SDK 内部自动生成 `client_id`，业务层通常不需要手动指定。
-
-### 5. 媒体类型
-
-| 类型值 | 描述 |
-|---:|---|
-| `1` | 图片 |
-| `2` | 视频 |
-| `3` | 文件 |
-| `4` | 语音 |
-
-新版 SDK 已按该类型映射到图片、视频、文件、语音的上传与发送逻辑。
-
-### 6. 登录状态
-
-| 状态 | 描述 |
+| 路径 | 内容 |
 |---|---|
-| `WAIT` / `WAITING` | 等待扫码 |
-| `SCANED` / `SCANNED` | 已扫码 |
-| `CONFIRMED` / `LOGGED_IN` | 登录成功 |
-| `EXPIRED` | 二维码已过期 |
+| `.env` | 本地密钥与运行配置 |
+| `runtime/` | 微信授权、对话记忆和旅行任务状态 |
+| `logs/` | 运行日志 |
+| `target/` | Maven 构建产物 |
+| `output/`、`tmp/` | 测试输出和临时媒体文件 |
 
-不同接口与内部状态对象的命名可能略有差异，但语义一致。
+## 设计边界
 
----
+- 本地旅行知识库当前重点覆盖上海、杭州和苏州；其他中国城市由千问通用知识生成，并在文档中提示核验动态信息。
+- Open-Meteo 只能返回其预报窗口内的天气。超出范围时仍生成旅行计划，但不会虚构天气。
+- 百度地图开放接口无法稳定提供高铁、航班、余票和实时成交价格。获取不到可靠候选时，方案会保留交通建议和官方查询入口。
+- 景点评分、开放时间、票价和预约规则可能变化，演示结果不能代替官方信息。
+- 微信 iLink 接口及账号权限可能随平台策略变化，请遵守平台规则并控制调用频率。
 
-## 📝 上下文机制说明
+## 安全说明
 
-SDK 当前采用**缓存最新 `contextToken`** 的发送模型。
+- 不要提交 `.env`、`runtime/`、日志、二维码或旅行方案输出文件。
+- API Key 若曾出现在聊天、截图或提交历史中，应在对应平台立即轮换。
+- 百度地图个人免费额度有限，建议降低 `BAIDU_MAP_MAX_POI_QUERIES` 并避免高频真实联调。
+- 上传前可执行 `git status --ignored`，确认所有本地凭据与运行状态均处于 ignored 状态。
 
-### 工作方式
+## 第三方项目
 
-- 当 SDK 通过 `getUpdates()` 拉取到用户消息后，会从入站消息中提取最新的 `contextToken`
-- `ConversationContext` 会按 `(botId, userId)` 维度缓存该用户最新上下文
-- 后续 `sendText`、`sendImage`、`sendFile`、`sendVoice`、`sendVideo`、`startTyping`、`stopTyping` 等操作会基于该最新 `contextToken` 执行
+本项目参考并使用了部分开源项目的设计与代码，许可及来源见 [THIRD_PARTY_NOTICES.md](wechat-bot/THIRD_PARTY_NOTICES.md)。
 
-### 重要前提
+## 反馈与贡献
 
-发送消息前，目标用户必须先给 bot 发过消息，并且该消息已经被 SDK 通过 `getUpdates()` 拉取到；否则 SDK 无法获取该用户最新 `contextToken`，会抛出上下文缺失异常。
+欢迎通过 Issue 提交问题复现、改进建议和新的旅行知识数据。提交代码前请确保：
 
-### 清理上下文
-
-```java
-client.clearContext("user@im.wechat");
-client.clearAllContexts();
+```bash
+mvn clean test
 ```
-
----
-
-## ⚙️ 配置说明
-
-SDK 通过 `ILinkConfig` 统一管理客户端参数，包括但不限于：
-
-- 连接超时
-- 读取超时
-- 写入超时
-- HTTP 重试次数
-- 重试基础退避时间
-- 最大退避时间
-- 是否启用抖动
-- 登录超时
-- 心跳间隔
-- 是否启用心跳
-- 线程池参数
-- `channelVersion`
-- `routeTag`
-
-### 自定义配置示例
-
-```java
-ILinkConfig config = ILinkConfig.builder()
-    .connectTimeoutMs(15000)
-    .readTimeoutMs(15000)
-    .writeTimeoutMs(15000)
-    .httpMaxRetries(5)
-    .retryBaseDelayMs(1000)
-    .retryMaxDelayMs(10000)
-    .heartbeatEnabled(true)
-    .heartbeatIntervalMs(30000)
-    .channelVersion("1.0.0")
-    .build();
-
-ILinkClient client = ILinkClient.builder()
-    .config(config)
-    .build();
-```
-
-### 常见配置意义
-
-#### 重试抖动
-
-重试时增加随机抖动的目的，是防止大量请求在同一时刻失败后，又在同一时刻重试，形成“重试风暴”。
-
-#### queueCapacity
-
-`queueCapacity` 表示线程池任务队列容量，用于控制线程繁忙时最多允许多少任务排队等待处理。
-
----
-
-## 👂 监听器
-
-### 登录监听器
-
-```java
-new OnLoginListener() {
-    @Override
-    public void onLoginSuccess(LoginContext context) {
-        // 登录成功
-    }
-
-    @Override
-    public void onLoginFailure(Throwable throwable) {
-        // 登录失败
-    }
-};
-```
-
-### 消息监听器
-
-```java
-new OnMessageListener() {
-    @Override
-    public void onMessages(List<WeixinMessage> messages) {
-        // 收到消息
-    }
-};
-```
-
-### 断线监听器
-
-```java
-new OnDisconnectListener() {
-    @Override
-    public void onDisconnect(Throwable throwable) {
-        // 断线事件
-    }
-};
-```
-
-### 心跳监听器
-
-```java
-new OnHeartbeatListener() {
-    @Override
-    public void onHeartbeatSuccess() {
-        // 心跳成功
-    }
-
-    @Override
-    public void onHeartbeatFailure(Throwable throwable) {
-        // 心跳失败
-    }
-};
-```
-
----
-
-## ⚠️ 异常处理
-
-```java
-try {
-    client.sendText("user@im.wechat", "Hello");
-} catch (NotLoginException e) {
-    System.err.println("请先登录: " + e.getMessage());
-} catch (ILinkException e) {
-    System.err.println("SDK异常: " + e.getMessage());
-} catch (IOException e) {
-    System.err.println("网络或IO异常: " + e.getMessage());
-}
-```
-
----
-
-## 🔄 生命周期管理
-
-客户端实现了 `AutoCloseable`，建议在业务结束时显式关闭：
-
-```java
-client.close();
-```
-
-或者：
-
-```java
-try (ILinkClient client = ILinkClient.builder().build()) {
-    // 使用 client
-}
-```
-
----
-
-## 📚 完整示例
-
-```java
-import com.github.wechat.ilink.sdk.ILinkClient;
-import com.github.wechat.ilink.sdk.core.config.ILinkConfig;
-import com.github.wechat.ilink.sdk.core.listener.OnLoginListener;
-import com.github.wechat.ilink.sdk.core.listener.OnMessageListener;
-import com.github.wechat.ilink.sdk.core.login.LoginContext;
-import com.github.wechat.ilink.sdk.core.model.MessageItem;
-import com.github.wechat.ilink.sdk.core.model.WeixinMessage;
-
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.util.List;
-
-public class QuickStartExample {
-
-    public static void main(String[] args) throws Exception {
-        ILinkConfig config = ILinkConfig.builder()
-                .connectTimeoutMs(35000)
-                .readTimeoutMs(35000)
-                .writeTimeoutMs(35000)
-                .httpMaxRetries(3)
-                .retryBaseDelayMs(1000)
-                .retryMaxDelayMs(10000)
-                .heartbeatEnabled(true)
-                .heartbeatIntervalMs(30000)
-                .channelVersion("1.0.0")
-                .build();
-
-        ILinkClient client = ILinkClient.builder()
-                .config(config)
-                .onLogin(new OnLoginListener() {
-                    @Override
-                    public void onLoginSuccess(LoginContext context) {
-                        System.out.println("登录成功，botId = " + context.getBotId());
-                    }
-
-                    @Override
-                    public void onLoginFailure(Throwable throwable) {
-                        System.err.println("登录失败: " + throwable.getMessage());
-                    }
-                })
-                .onMessage(new OnMessageListener() {
-                    @Override
-                    public void onMessages(List<WeixinMessage> messages) {
-                        for (WeixinMessage msg : messages) {
-                            System.out.println("收到消息 fromUserId = " + msg.getFrom_user_id());
-                            if (msg.getItem_list() != null) {
-                                for (MessageItem item : msg.getItem_list()) {
-                                    if (item.getText_item() != null) {
-                                        System.out.println("text = " + item.getText_item().getText());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                })
-                .build();
-
-        try {
-            String qrCodeContent = client.executeLogin();
-            System.out.println("请扫码登录：");
-            System.out.println(qrCodeContent);
-
-            LoginContext context = client.getLoginFuture().get();
-            System.out.println("登录完成，botId = " + context.getBotId());
-
-            List<WeixinMessage> messages = client.getUpdates();
-            System.out.println("首次拉取消息数 = " + messages.size());
-
-            String targetUserId = "这里替换成真实的 from_user_id";
-
-            client.sendText(targetUserId, "Hello, iLink!");
-            client.sendTextWithTyping(targetUserId, "这是一条带输入态的消息", 1500L);
-
-            byte[] imageBytes = Files.readAllBytes(Paths.get("demo.png"));
-            client.sendImage(targetUserId, imageBytes, "demo.png", "这是一张测试图片");
-
-            byte[] fileBytes = Files.readAllBytes(Paths.get("demo.pdf"));
-            client.sendFile(targetUserId, fileBytes, "demo.pdf", "这是一个测试文件");
-
-            byte[] voiceBytes = Files.readAllBytes(Paths.get("demo.silk"));
-            client.sendVoice(targetUserId, voiceBytes, "demo.silk", 3000, 16000);
-
-            byte[] videoBytes = Files.readAllBytes(Paths.get("demo.mp4"));
-            client.sendVideo(targetUserId, videoBytes, "demo.mp4", 5000, "这是一个测试视频");
-
-        } finally {
-            client.close();
-        }
-    }
-}
-```
-
----
-
-## 🛠️ 基于本 SDK 开发的工具
-
-- **[iMoney](https://github.com/lith0924/iMoney)** - 一个入口简单，功能强大，智能便捷的记账工具
-
----
-
-## ❓ 常见问题
-
-### 1. 登录失败或登录结果为空
-优先检查：
-
-- 网络是否正常
-- 二维码是否过期
-- 登录轮询是否完整结束
-- 是否成功拿到 `LoginContext`
-
-### 2. 发送消息时报 `missing latest context token`
-原因通常是目标用户还没有被 `getUpdates()` 拉到最新上下文。  
-解决方式：
-
-1. 先让该用户给 bot 发消息  
-2. 调用 `getUpdates()`  
-3. 再执行发送
-
-### 3. 媒体发送失败
-优先检查：
-
-- 文件是否能正常读取
-- `getuploadurl` 是否成功返回
-- CDN 上传是否成功
-- `contextToken` 是否存在
-
-### 4. 媒体下载失败
-优先检查：
-
-- 收到的消息项里是否真的包含媒体
-- `CDNMedia.encrypt_query_param` 是否存在
-- `CDNMedia.aes_key` 是否存在
-- 下载后的内容是否被正确保存
-
-### 5. 登录掉线后如何恢复
-当前产品模型下，登录状态失效后需要**手动重新登录**，不支持自动重新拉起二维码登录流程。
-
----
-
-## 🛣️ 路线说明
-
-当前版本已经覆盖核心 SDK 主链路。后续如需增强，可考虑：
-
-- 更智能的媒体文件名与扩展名识别
-- 更丰富的示例代码
-- 更完整的单元测试与集成测试
-- 更细粒度的日志与观测能力
-
----
-
-## 📄 许可证
-
-MIT License
-
----
-
-## 🤝 支持与反馈
-
-- GitHub Issues：用于提交 Bug 与使用问题
-- Pull Request：欢迎贡献文档、示例和代码改进
-
-## 💬 交流社群
-
-欢迎大家扫码进群交流问题
-
-<img width="280" alt="762b713d7d31eead056074c247cfbf1f" src="https://github.com/user-attachments/assets/095adc98-2b49-4f73-9909-fabead073ef5" />
-
----
