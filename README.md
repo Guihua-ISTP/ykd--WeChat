@@ -93,15 +93,19 @@ QWEN_ASR_MODEL=qwen3-asr-flash
 QWEN_TTS_MODEL=qwen3-tts-flash
 QWEN_EMBEDDING_MODEL=qwen3.7-text-embedding
 
+# 心知天气 Key，仅供通用 weather_query 当前天气工具使用；
+# 旅行 Agent 的多日预报使用无需 Key 的 Open-Meteo
+SENIVERSE_API_KEY=
+
 # 百度地图服务端 AK；不配置时旅行 Agent 仍可运行
 BAIDU_MAP_AK=
 BAIDU_MAP_MAX_POI_QUERIES=3
 
 # RAG 开关
 TRAVEL_RAG_ENABLED=true
-TRAVEL_RAG_TOP_K=4
-TRAVEL_RAG_MIN_SCORE=0.35
 ```
+
+模板只保留常用配置；接口地址、提示词、超时和 RAG 阈值等高级参数均有内置默认值，需要调试时再通过同名环境变量覆盖。
 
 `.env`、微信会话、日志和运行时缓存已被 `.gitignore` 排除，禁止将真实密钥复制进源码或提交记录。
 
